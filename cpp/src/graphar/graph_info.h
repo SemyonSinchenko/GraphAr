@@ -948,4 +948,8 @@ class GraphInfo {
   std::unique_ptr<Impl> impl_;
 };
 
+/** Directory part of a path or URI (with a trailing '/'), keeping the query
+ * string of s3:// URIs. */
+std::string PathToDirectory(const std::string& path);
+
 }  // namespace graphar

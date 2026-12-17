@@ -1132,7 +1132,7 @@ Status EdgeInfo::Save(const std::string& path) const {
 
 namespace {
 
-static std::string PathToDirectory(const std::string& path) {
+static std::string PathToDirectoryImpl(const std::string& path) {
   if (path.rfind("s3://", 0) == 0) {
     size_t t = path.find_last_of('?');
     std::string prefix = path.substr(0, t);
@@ -1441,8 +1441,8 @@ Result<std::shared_ptr<GraphInfo>> GraphInfo::Load(const std::string& path) {
                       fs->ReadFileToValue<std::string>(no_url_path));
   GAR_ASSIGN_OR_RAISE(auto graph_meta, Yaml::Load(yaml_content));
   std::string default_name = "graph";
-  std::string default_prefix = PathToDirectory(path);
-  no_url_path = PathToDirectory(no_url_path);
+  std::string default_prefix = PathToDirectoryImpl(path);
+  no_url_path = PathToDirectoryImpl(no_url_path);
   return ConstructGraphInfo(graph_meta, default_name, default_prefix, fs,
                             no_url_path);
 }
@@ -1515,6 +1515,10 @@ Status GraphInfo::Save(const std::string& path) const {
   GAR_ASSIGN_OR_RAISE(auto fs, FileSystemFromUriOrPath(path, &no_url_path));
   GAR_ASSIGN_OR_RAISE(auto yaml_content, this->Dump());
   return fs->WriteValueToFile(yaml_content, no_url_path);
+}
+
+std::string PathToDirectory(const std::string& path) {
+  return PathToDirectoryImpl(path);
 }
 
 }  // namespace graphar
