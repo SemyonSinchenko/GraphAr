@@ -1,0 +1,11 @@
+// Bytes copied by libc memcpy/memmove (and memset for zero-fill) inside the
+// bench window, by user stack. BENCH and LIBC are replaced by profile.sh.
+uprobe:BENCH:graphar_bench_window { @on = arg0; }
+uprobe:LIBC:__memmove_*_unaligned_erms /@on == 1 && arg2 >= MINSIZE/ {
+  @copy_bytes[ustack(perf, 48)] = sum(arg2);
+  @copy_calls[ustack(perf, 48)] = count();
+}
+uprobe:LIBC:__memmove_*_unaligned_erms /@on == 1/ { @copy_size = hist(arg2); @copy_total = sum(arg2); @copy_n = count(); }
+uprobe:LIBC:__memset_*_unaligned_erms /@on == 1 && arg2 >= MINSIZE/ { @set_bytes[ustack(perf, 48)] = sum(arg2); }
+uprobe:LIBC:__memset_*_unaligned_erms /@on == 1/ { @set_total = sum(arg2); @set_n = count(); }
+uprobe:BENCH:graphar_bench_exit { print(@copy_bytes); print(@copy_calls); print(@set_bytes); print(@copy_size); print(@copy_total); print(@copy_n); print(@set_total); print(@set_n); clear(@copy_bytes); clear(@copy_calls); clear(@set_bytes); clear(@copy_size); clear(@copy_total); clear(@copy_n); clear(@set_total); clear(@set_n); }

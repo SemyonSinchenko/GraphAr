@@ -1,0 +1,2778 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1800" height="4006" onload="init(evt)" viewBox="0 0 1800 4006" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eeeeee" offset="5%" />
+		<stop stop-color="#e0e0ff" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1800.0" height="4006.0" fill="url(#background)"  />
+<text id="title" x="900.00" y="24" >C++ neighbors_api sf1: context switches (count)</text>
+<text id="details" x="10.00" y="3989" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1690.00" y="24" >Search</text>
+<text id="ignorecase" x="1774.00" y="24" >ic</text>
+<text id="matched" x="1690.00" y="3989" > </text>
+<g id="frames">
+<g >
+<title>entry_SYSCALL_64_after_hwframe (1 switches, 0.04%)</title><rect x="14.7" y="2053" width="0.6" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="17.68" y="2063.5" ></text>
+</g>
+<g >
+<title>futex_do_wait (1 switches, 0.04%)</title><rect x="14.7" y="1941" width="0.6" height="15.0" fill="rgb(84,84,193)" rx="2" ry="2" />
+<text  x="17.68" y="1951.5" ></text>
+</g>
+<g >
+<title>arrow::MergedGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::State::MarkFinishedAndPurge (3 switches, 0.11%)</title><rect x="14.0" y="2885" width="2.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="2895.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3445" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3455.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (3 switches, 0.11%)</title><rect x="14.0" y="2757" width="2.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="2767.5" ></text>
+</g>
+<g >
+<title>__futex_abstimed_wait_common64 (1,467 switches, 55.11%)</title><rect x="16.0" y="3701" width="981.0" height="15.0" fill="rgb(98,98,207)" rx="2" ry="2" />
+<text  x="19.02" y="3711.5" >__futex_abstimed_wait_common64</text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (10 switches, 0.38%)</title><rect x="1783.3" y="3701" width="6.7" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="1786.31" y="3711.5" ></text>
+</g>
+<g >
+<title>do_futex (1 switches, 0.04%)</title><rect x="14.7" y="1989" width="0.6" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="17.68" y="1999.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1637" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1647.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (2 switches, 0.08%)</title><rect x="1119.3" y="3077" width="1.4" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1122.32" y="3087.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1120.7" y="3189" width="0.6" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1123.66" y="3199.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3765" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3775.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadColumn (1 switches, 0.04%)</title><rect x="13.3" y="3189" width="0.7" height="15.0" fill="rgb(119,119,226)" rx="2" ry="2" />
+<text  x="16.34" y="3199.5" ></text>
+</g>
+<g >
+<title>operator (1 switches, 0.04%)</title><rect x="14.0" y="645" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.01" y="655.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::FutureImpl,  (1,017 switches, 38.20%)</title><rect x="1103.3" y="3381" width="680.0" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="1106.28" y="3391.5" >std::__shared_ptr&lt;arrow::FutureImpl, </text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::~Result (1 switches, 0.04%)</title><rect x="14.0" y="2069" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.01" y="2079.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::DecompressIfNeeded (5 switches, 0.19%)</title><rect x="1103.3" y="3077" width="3.3" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="1106.28" y="3087.5" ></text>
+</g>
+<g >
+<title>__x64_sys_futex (1 switches, 0.04%)</title><rect x="14.7" y="2005" width="0.6" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="17.68" y="2015.5" ></text>
+</g>
+<g >
+<title>std::__uniq_ptr_impl&lt;void, void  (990 switches, 37.19%)</title><rect x="1121.3" y="2853" width="662.0" height="15.0" fill="rgb(123,123,229)" rx="2" ry="2" />
+<text  x="1124.33" y="2863.5" >std::__uniq_ptr_impl&lt;void, void </text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="1118.7" y="3093" width="0.6" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1121.66" y="3103.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (2 switches, 0.08%)</title><rect x="14.0" y="2181" width="1.3" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="2191.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="757" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="767.5" ></text>
+</g>
+<g >
+<title>__schedule (10 switches, 0.38%)</title><rect x="1783.3" y="3557" width="6.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1786.31" y="3567.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (1 switches, 0.04%)</title><rect x="13.3" y="2869" width="0.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="16.34" y="2879.5" ></text>
+</g>
+<g >
+<title>futex_wait (159 switches, 5.97%)</title><rect x="997.0" y="3077" width="106.3" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="999.96" y="3087.5" >futex_wait</text>
+</g>
+<g >
+<title>perf_trace_sched_switch (5 switches, 0.19%)</title><rect x="10.0" y="3829" width="3.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="13.00" y="3839.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="1120.7" y="3125" width="0.6" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1123.66" y="3135.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;graphar::Expression&gt;::~shared_ptr (159 switches, 5.97%)</title><rect x="997.0" y="3525" width="106.3" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="999.96" y="3535.5" >std::shared_p..</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="773" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="783.5" ></text>
+</g>
+<g >
+<title>__x64_sys_futex (159 switches, 5.97%)</title><rect x="997.0" y="3109" width="106.3" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="999.96" y="3119.5" >__x64_sys_futex</text>
+</g>
+<g >
+<title>arrow::Datum&amp; std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt;::emplace_back&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="613" width="0.7" height="15.0" fill="rgb(120,120,227)" rx="2" ry="2" />
+<text  x="17.01" y="623.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::FutureImpl,  (1 switches, 0.04%)</title><rect x="14.0" y="1573" width="0.7" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="17.01" y="1583.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1685" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="1695.5" ></text>
+</g>
+<g >
+<title>LeafReader (990 switches, 37.19%)</title><rect x="1121.3" y="3221" width="662.0" height="15.0" fill="rgb(123,123,229)" rx="2" ry="2" />
+<text  x="1124.33" y="3231.5" >LeafReader</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Decompress (5 switches, 0.19%)</title><rect x="1103.3" y="3045" width="3.3" height="15.0" fill="rgb(104,104,212)" rx="2" ry="2" />
+<text  x="1106.28" y="3055.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3669" width="2.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="16.34" y="3679.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::__gen_vtable_impl&lt;std::__detail::__variant::_Multi_array&lt;std::__detail::__variant::__variant_idx_cookie  (1 switches, 0.04%)</title><rect x="14.0" y="309" width="0.7" height="15.0" fill="rgb(104,104,212)" rx="2" ry="2" />
+<text  x="17.01" y="319.5" ></text>
+</g>
+<g >
+<title>ZSTD_decompress (5 switches, 0.19%)</title><rect x="1103.3" y="3029" width="3.3" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="1106.28" y="3039.5" ></text>
+</g>
+<g >
+<title>void std::condition_variable::wait&lt;arrow::ConcreteFutureImpl::DoWait (990 switches, 37.19%)</title><rect x="1121.3" y="2805" width="662.0" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="1124.33" y="2815.5" >void std::condition_variable::wait&lt;arrow::ConcreteFutureImpl::DoWait</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2661" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2671.5" ></text>
+</g>
+<g >
+<title>graphar::util::(anonymous namespace)::ReadOffsetArray (159 switches, 5.97%)</title><rect x="997.0" y="3557" width="106.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="999.96" y="3567.5" >graphar::util..</text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="13.3" y="2789" width="0.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="16.34" y="2799.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;void, void  (990 switches, 37.19%)</title><rect x="1121.3" y="2869" width="662.0" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1124.33" y="2879.5" >std::unique_ptr&lt;void, void </text>
+</g>
+<g >
+<title>__invoke_impl&lt;void, arrow::internal::ThreadPool::LaunchWorkersUnlocked (1,471 switches, 55.26%)</title><rect x="13.3" y="3813" width="983.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="16.34" y="3823.5" >__invoke_impl&lt;void, arrow::internal::ThreadPool::LaunchWorkersUnlocked</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (2 switches, 0.08%)</title><rect x="14.0" y="2213" width="1.3" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="2223.5" ></text>
+</g>
+<g >
+<title>arrow::detail::MarkNextFinished&lt;arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (3 switches, 0.11%)</title><rect x="14.0" y="3125" width="2.0" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="17.01" y="3135.5" ></text>
+</g>
+<g >
+<title>HasNextInternal (22 switches, 0.83%)</title><rect x="1103.3" y="3221" width="14.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="1106.28" y="3231.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 switches, 0.04%)</title><rect x="13.3" y="3317" width="0.7" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="16.34" y="3327.5" ></text>
+</g>
+<g >
+<title>graphar::util::GetVertexNeighbors (1,176 switches, 44.18%)</title><rect x="997.0" y="3621" width="786.3" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="999.96" y="3631.5" >graphar::util::GetVertexNeighbors</text>
+</g>
+<g >
+<title>ZSTD_decompress_usingDDict (16 switches, 0.60%)</title><rect x="1106.6" y="3013" width="10.7" height="15.0" fill="rgb(110,110,218)" rx="2" ry="2" />
+<text  x="1109.62" y="3023.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::ArrayData&gt;::shared_ptr (1 switches, 0.04%)</title><rect x="14.0" y="165" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="175.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (16 switches, 0.60%)</title><rect x="1106.6" y="2997" width="10.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1109.62" y="3007.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::WrapResultOnComplete::Callback&lt;arrow::MappingGenerator&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;, arrow::dataset::EnumeratedRecordBatch&gt;::MappedCallback&gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="1445" width="0.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="1455.5" ></text>
+</g>
+<g >
+<title>__futex_abstimed_wait_common (990 switches, 37.19%)</title><rect x="1121.3" y="2693" width="662.0" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="1124.33" y="2703.5" >__futex_abstimed_wait_common</text>
+</g>
+<g >
+<title>perf_trace_sched_switch (2 switches, 0.08%)</title><rect x="1119.3" y="3029" width="1.4" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1122.32" y="3039.5" ></text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;run (1,186 switches, 44.55%)</title><rect x="997.0" y="3877" width="793.0" height="15.0" fill="rgb(124,124,231)" rx="2" ry="2" />
+<text  x="999.96" y="3887.5" >std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;run</text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="14.0" y="101" width="0.7" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="17.01" y="111.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="1118.7" y="3061" width="0.6" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1121.66" y="3071.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3749" width="2.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="16.34" y="3759.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1118.7" y="3109" width="0.6" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1121.66" y="3119.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="1118.7" y="3045" width="0.6" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1121.66" y="3055.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (2 switches, 0.08%)</title><rect x="14.0" y="2229" width="1.3" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="2239.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2437" width="2.0" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="2447.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::AddCallback (1 switches, 0.04%)</title><rect x="14.0" y="1605" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="17.01" y="1615.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ThenOnComplete&lt;arrow::dataset::SlicingGenerator::operator (3 switches, 0.11%)</title><rect x="14.0" y="2645" width="2.0" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="17.01" y="2655.5" ></text>
+</g>
+<g >
+<title>__GI___futex_abstimed_wait_cancelable64 (990 switches, 37.19%)</title><rect x="1121.3" y="2709" width="662.0" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="1124.33" y="2719.5" >__GI___futex_abstimed_wait_cancelable64</text>
+</g>
+<g >
+<title>void std::__relocate_object_a&lt;arrow::Datum, arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="485" width="0.7" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="17.01" y="495.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::GetFieldReaders (990 switches, 37.19%)</title><rect x="1121.3" y="3333" width="662.0" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="1124.33" y="3343.5" >parquet::arrow::(anonymous namespace)::FileReaderImpl::GetFieldReaders</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="949" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="959.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (159 switches, 5.97%)</title><rect x="997.0" y="3493" width="106.3" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="999.96" y="3503.5" >std::__shared..</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1109" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1119.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;::MoveResult (1,017 switches, 38.20%)</title><rect x="1103.3" y="3461" width="680.0" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="1106.28" y="3471.5" >arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;::MoveResult</text>
+</g>
+<g >
+<title>cpp::bitwizeshift::result&lt;std::shared_ptr&lt;arrow::NumericArray&lt;arrow::Int64Type&gt; &gt;, graphar::Status&gt;::has_error (159 switches, 5.97%)</title><rect x="997.0" y="3573" width="106.3" height="15.0" fill="rgb(84,84,194)" rx="2" ry="2" />
+<text  x="999.96" y="3583.5" >cpp::bitwizes..</text>
+</g>
+<g >
+<title>schedule (990 switches, 37.19%)</title><rect x="1121.3" y="2533" width="662.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1124.33" y="2543.5" >schedule</text>
+</g>
+<g >
+<title>arrow::Status::Status (27 switches, 1.01%)</title><rect x="1103.3" y="3317" width="18.0" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1106.28" y="3327.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="1120.7" y="3141" width="0.6" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1123.66" y="3151.5" ></text>
+</g>
+<g >
+<title>schedule (5 switches, 0.19%)</title><rect x="10.0" y="3861" width="3.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="13.00" y="3871.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Destroy (2 switches, 0.08%)</title><rect x="14.0" y="2261" width="1.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2271.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;  (159 switches, 5.97%)</title><rect x="997.0" y="3429" width="106.3" height="15.0" fill="rgb(102,102,210)" rx="2" ry="2" />
+<text  x="999.96" y="3439.5" >std::unique_p..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::arrow::ReaderContext,  (990 switches, 37.19%)</title><rect x="1121.3" y="3285" width="662.0" height="15.0" fill="rgb(112,112,220)" rx="2" ry="2" />
+<text  x="1124.33" y="3295.5" >std::__shared_ptr&lt;parquet::arrow::ReaderContext, </text>
+</g>
+<g >
+<title>std::mutex::unlock (990 switches, 37.19%)</title><rect x="1121.3" y="2965" width="662.0" height="15.0" fill="rgb(107,107,215)" rx="2" ry="2" />
+<text  x="1124.33" y="2975.5" >std::mutex::unlock</text>
+</g>
+<g >
+<title>std::__detail::__variant::_Variadic_union&lt;std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Variadic_union&lt;std::shared_ptr&lt;arrow::ArrayData&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="197" width="0.7" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="17.01" y="207.5" ></text>
+</g>
+<g >
+<title>void std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt;::_M_realloc_insert&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="549" width="0.7" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="17.01" y="559.5" ></text>
+</g>
+<g >
+<title>schedule (2 switches, 0.08%)</title><rect x="1119.3" y="3061" width="1.4" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1122.32" y="3071.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="2469" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="2479.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="1118.0" y="3093" width="0.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1120.99" y="3103.5" ></text>
+</g>
+<g >
+<title>arrow::FutureImpl::AddCallback (1 switches, 0.04%)</title><rect x="14.0" y="1621" width="0.7" height="15.0" fill="rgb(102,102,210)" rx="2" ry="2" />
+<text  x="17.01" y="1631.5" ></text>
+</g>
+<g >
+<title>long parquet::internal::standard::DefLevelsBatchToBitmap&lt;false&gt; (1 switches, 0.04%)</title><rect x="1118.7" y="3157" width="0.6" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="1121.66" y="3167.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (15 switches, 0.56%)</title><rect x="1107.3" y="2933" width="10.0" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1110.29" y="2943.5" ></text>
+</g>
+<g >
+<title>operator (159 switches, 5.97%)</title><rect x="997.0" y="3317" width="106.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3327.5" >operator</text>
+</g>
+<g >
+<title>WorkerLoop (1,471 switches, 55.26%)</title><rect x="13.3" y="3781" width="983.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="16.34" y="3791.5" >WorkerLoop</text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::MarkFinished (1 switches, 0.04%)</title><rect x="14.0" y="1285" width="0.7" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="17.01" y="1295.5" ></text>
+</g>
+<g >
+<title>arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;, arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;, false, false&gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="1861" width="0.7" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="17.01" y="1871.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1925" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="1935.5" ></text>
+</g>
+<g >
+<title>arrow::io::internal::ReadRangeCache::Read (990 switches, 37.19%)</title><rect x="1121.3" y="3029" width="662.0" height="15.0" fill="rgb(81,81,191)" rx="2" ry="2" />
+<text  x="1124.33" y="3039.5" >arrow::io::internal::ReadRangeCache::Read</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1381" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1391.5" ></text>
+</g>
+<g >
+<title>__x64_sys_read (10 switches, 0.38%)</title><rect x="1783.3" y="3653" width="6.7" height="15.0" fill="rgb(97,97,206)" rx="2" ry="2" />
+<text  x="1786.31" y="3663.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::Destroy (1 switches, 0.04%)</title><rect x="14.0" y="1829" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="17.01" y="1839.5" ></text>
+</g>
+<g >
+<title>perf_ctl (10 switches, 0.38%)</title><rect x="1783.3" y="3749" width="6.7" height="15.0" fill="rgb(124,124,230)" rx="2" ry="2" />
+<text  x="1786.31" y="3759.5" ></text>
+</g>
+<g >
+<title>std::_Sp_counted_base&lt; (1 switches, 0.04%)</title><rect x="15.3" y="2405" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="18.35" y="2415.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::RowGroupReader,  (990 switches, 37.19%)</title><rect x="1121.3" y="3109" width="662.0" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="1124.33" y="3119.5" >std::__shared_ptr&lt;parquet::RowGroupReader, </text>
+</g>
+<g >
+<title>clone3 (2,657 switches, 99.81%)</title><rect x="13.3" y="3925" width="1776.7" height="15.0" fill="rgb(94,94,202)" rx="2" ry="2" />
+<text  x="16.34" y="3935.5" >clone3</text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::internal::Empty&gt;::~Result (4 switches, 0.15%)</title><rect x="13.3" y="3557" width="2.7" height="15.0" fill="rgb(99,99,208)" rx="2" ry="2" />
+<text  x="16.34" y="3567.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3637" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3647.5" ></text>
+</g>
+<g >
+<title>auto std::__detail::__variant::_Move_ctor_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Move_ctor_base (1 switches, 0.04%)</title><rect x="14.0" y="261" width="0.7" height="15.0" fill="rgb(83,83,192)" rx="2" ry="2" />
+<text  x="17.01" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::internal::Empty&gt;::ThenOnComplete&lt;parquet::arrow::RowGroupGenerator::FetchNext (4 switches, 0.15%)</title><rect x="13.3" y="3413" width="2.7" height="15.0" fill="rgb(101,101,210)" rx="2" ry="2" />
+<text  x="16.34" y="3423.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1013" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1023.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 switches, 0.19%)</title><rect x="10.0" y="3925" width="3.3" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="13.00" y="3935.5" ></text>
+</g>
+<g >
+<title>arrow::internal::AlignedStorage&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::destroy (3 switches, 0.11%)</title><rect x="14.0" y="2821" width="2.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="2831.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 switches, 0.19%)</title><rect x="1103.3" y="2997" width="3.3" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1106.28" y="3007.5" ></text>
+</g>
+<g >
+<title>void std::_Construct&lt;std::__detail::__variant::_Variadic_union&lt;arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;, std::in_place_index_t&lt;2ul&gt; const&amp;, std::shared_ptr&lt;arrow::ArrayData&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="245" width="0.7" height="15.0" fill="rgb(86,86,196)" rx="2" ry="2" />
+<text  x="17.01" y="255.5" ></text>
+</g>
+<g >
+<title>std::__invoke_result&lt;std::__detail::__variant::_Move_ctor_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Move_ctor_base (1 switches, 0.04%)</title><rect x="14.0" y="293" width="0.7" height="15.0" fill="rgb(134,134,240)" rx="2" ry="2" />
+<text  x="17.01" y="303.5" ></text>
+</g>
+<g >
+<title>ZSTD_decompress_usingDDict (1 switches, 0.04%)</title><rect x="13.3" y="2901" width="0.7" height="15.0" fill="rgb(110,110,218)" rx="2" ry="2" />
+<text  x="16.34" y="2911.5" ></text>
+</g>
+<g >
+<title>__futex_wait (990 switches, 37.19%)</title><rect x="1121.3" y="2565" width="662.0" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="1124.33" y="2575.5" >__futex_wait</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="3029" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="3039.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="1117.3" y="2917" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1120.32" y="2927.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1365" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1375.5" ></text>
+</g>
+<g >
+<title>parquet::internal::(anonymous namespace)::TypedRecordReader&lt;parquet::PhysicalType&lt; (1 switches, 0.04%)</title><rect x="13.3" y="3125" width="0.7" height="15.0" fill="rgb(121,121,227)" rx="2" ry="2" />
+<text  x="16.34" y="3135.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (3 switches, 0.11%)</title><rect x="14.0" y="3061" width="2.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="3071.5" ></text>
+</g>
+<g >
+<title>parquet::internal::GreaterThanBitmapAvx2 (2 switches, 0.08%)</title><rect x="1119.3" y="3157" width="1.4" height="15.0" fill="rgb(105,105,213)" rx="2" ry="2" />
+<text  x="1122.32" y="3167.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1909" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="1919.5" ></text>
+</g>
+<g >
+<title>__futex_wait (1 switches, 0.04%)</title><rect x="14.7" y="1957" width="0.6" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="17.68" y="1967.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1493" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="1503.5" ></text>
+</g>
+<g >
+<title>schedule (4 switches, 0.15%)</title><rect x="1103.9" y="2917" width="2.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1106.94" y="2927.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="1117.3" y="2965" width="0.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1120.32" y="2975.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 switches, 0.04%)</title><rect x="13.3" y="3205" width="0.7" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="16.34" y="3215.5" ></text>
+</g>
+<g >
+<title>arrow::FutureImpl::Wait (990 switches, 37.19%)</title><rect x="1121.3" y="2837" width="662.0" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="1124.33" y="2847.5" >arrow::FutureImpl::Wait</text>
+</g>
+<g >
+<title>arrow::MappingGenerator&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;, arrow::dataset::EnumeratedRecordBatch&gt;::MappedCallback::operator (1 switches, 0.04%)</title><rect x="14.0" y="1429" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="1439.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::internal::Empty&gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;arrow::internal::Empty&gt;::ThenOnComplete&lt;parquet::arrow::RowGroupGenerator::FetchNext (4 switches, 0.15%)</title><rect x="13.3" y="3429" width="2.7" height="15.0" fill="rgb(122,122,228)" rx="2" ry="2" />
+<text  x="16.34" y="3439.5" ></text>
+</g>
+<g >
+<title>std::atomic&lt;arrow::FutureState&gt;::load (990 switches, 37.19%)</title><rect x="1121.3" y="2757" width="662.0" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="1124.33" y="2767.5" >std::atomic&lt;arrow::FutureState&gt;::load</text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::WrapResultOnComplete::Callback&lt;arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;, arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;, false, false&gt; &gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="1877" width="0.7" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="17.01" y="1887.5" ></text>
+</g>
+<g >
+<title>futex_wait (1 switches, 0.04%)</title><rect x="14.7" y="2069" width="0.6" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="17.68" y="2079.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 switches, 0.04%)</title><rect x="14.0" y="133" width="0.7" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="143.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="821" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="831.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (10 switches, 0.38%)</title><rect x="1783.3" y="3541" width="6.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1786.31" y="3551.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="1117.3" y="2949" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1120.32" y="2959.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="933" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="943.5" ></text>
+</g>
+<g >
+<title>__lll_lock_wait_private (1 switches, 0.04%)</title><rect x="14.7" y="2085" width="0.6" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.68" y="2095.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;::SyncType arrow::internal::RunSynchronously&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;, std::shared_ptr&lt;arrow::Table&gt; &gt; (159 switches, 5.97%)</title><rect x="997.0" y="3413" width="106.3" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="999.96" y="3423.5" >arrow::Future..</text>
+</g>
+<g >
+<title>arrow::dataset::(anonymous namespace)::AsyncScanner::ToTable (159 switches, 5.97%)</title><rect x="997.0" y="3461" width="106.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="999.96" y="3471.5" >arrow::datase..</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2693" width="2.0" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="2703.5" ></text>
+</g>
+<g >
+<title>graphar::util::FilterOptions::~FilterOptions (159 switches, 5.97%)</title><rect x="997.0" y="3541" width="106.3" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="999.96" y="3551.5" >graphar::util..</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadTable (1,017 switches, 38.20%)</title><rect x="1103.3" y="3525" width="680.0" height="15.0" fill="rgb(138,138,243)" rx="2" ry="2" />
+<text  x="1106.28" y="3535.5" >parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadTable</text>
+</g>
+<g >
+<title>schedule (10 switches, 0.38%)</title><rect x="1783.3" y="3573" width="6.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1786.31" y="3583.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileColumnIterator::NextChunk (990 switches, 37.19%)</title><rect x="1121.3" y="3141" width="662.0" height="15.0" fill="rgb(104,104,212)" rx="2" ry="2" />
+<text  x="1124.33" y="3151.5" >parquet::arrow::FileColumnIterator::NextChunk</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3653" width="2.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="16.34" y="3663.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (1 switches, 0.04%)</title><rect x="14.0" y="1397" width="0.7" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="1407.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="1117.3" y="2933" width="0.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1120.32" y="2943.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::FutureImpl,  (1 switches, 0.04%)</title><rect x="14.0" y="1045" width="0.7" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="17.01" y="1055.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::FutureImpl&gt;::~shared_ptr (3 switches, 0.11%)</title><rect x="14.0" y="2933" width="2.0" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="2943.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::result (990 switches, 37.19%)</title><rect x="1121.3" y="2917" width="662.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="1124.33" y="2927.5" >arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::result</text>
+</g>
+<g >
+<title>__futex_wait (1,467 switches, 55.11%)</title><rect x="16.0" y="3589" width="981.0" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="19.02" y="3599.5" >__futex_wait</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1461" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1471.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (1 switches, 0.04%)</title><rect x="15.3" y="2293" width="0.7" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="18.35" y="2303.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2709" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2719.5" ></text>
+</g>
+<g >
+<title>__futex_abstimed_wait_common (1,467 switches, 55.11%)</title><rect x="16.0" y="3717" width="981.0" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="19.02" y="3727.5" >__futex_abstimed_wait_common</text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="14.0" y="53" width="0.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="17.01" y="63.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt;arrow::detail::is_future&lt;arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt; &gt;::value, void&gt;::type arrow::detail::ContinueFuture::operator (1 switches, 0.04%)</title><rect x="14.0" y="1141" width="0.7" height="15.0" fill="rgb(100,100,208)" rx="2" ry="2" />
+<text  x="17.01" y="1151.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::_Uninitialized&lt;std::shared_ptr&lt;arrow::ArrayData&gt;, false&gt;::_Uninitialized&lt;std::shared_ptr&lt;arrow::ArrayData&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="181" width="0.7" height="15.0" fill="rgb(87,87,196)" rx="2" ry="2" />
+<text  x="17.01" y="191.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1941" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1951.5" ></text>
+</g>
+<g >
+<title>__gnu_cxx::__normal_iterator&lt;arrow::Datum*, std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt; &gt;::__normal_iterator (1 switches, 0.04%)</title><rect x="14.0" y="565" width="0.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="575.5" ></text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;parquet::arrow::RowGroupGenerator::FetchNext (4 switches, 0.15%)</title><rect x="13.3" y="3397" width="2.7" height="15.0" fill="rgb(100,100,208)" rx="2" ry="2" />
+<text  x="16.34" y="3407.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::RecordBatch,  (3 switches, 0.11%)</title><rect x="14.0" y="2789" width="2.0" height="15.0" fill="rgb(135,135,241)" rx="2" ry="2" />
+<text  x="17.01" y="2799.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="789" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="799.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::DataType&gt;::~shared_ptr (990 switches, 37.19%)</title><rect x="1121.3" y="3205" width="662.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="1124.33" y="3215.5" >std::shared_ptr&lt;arrow::DataType&gt;::~shared_ptr</text>
+</g>
+<g >
+<title>void arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (3 switches, 0.11%)</title><rect x="14.0" y="3365" width="2.0" height="15.0" fill="rgb(135,135,241)" rx="2" ry="2" />
+<text  x="17.01" y="3375.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::~Result (1 switches, 0.04%)</title><rect x="14.0" y="2021" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.01" y="2031.5" ></text>
+</g>
+<g >
+<title>arrow::MergedGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::OuterCallback::operator (3 switches, 0.11%)</title><rect x="14.0" y="2965" width="2.0" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="2975.5" ></text>
+</g>
+<g >
+<title>cpp::bitwizeshift::result&lt;std::vector&lt;std::vector&lt;long, std::allocator&lt;long&gt; &gt;, std::allocator&lt;std::vector&lt;long, std::allocator&lt;long&gt; &gt; &gt; &gt;, graphar::Status&gt;::status (1,176 switches, 44.18%)</title><rect x="997.0" y="3637" width="786.3" height="15.0" fill="rgb(123,123,229)" rx="2" ry="2" />
+<text  x="999.96" y="3647.5" >cpp::bitwizeshift::result&lt;std::vector&lt;std::vector&lt;long, std::allocator&lt;long&gt; &gt;, std::allocator&lt;std::vector&lt;lo..</text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::~Result (3 switches, 0.11%)</title><rect x="14.0" y="2853" width="2.0" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="17.01" y="2863.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 switches, 0.04%)</title><rect x="14.0" y="1029" width="0.7" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="1039.5" ></text>
+</g>
+<g >
+<title>arrow::Datum* std::__relocate_a&lt;arrow::Datum*, arrow::Datum*, std::allocator&lt;arrow::Datum&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="517" width="0.7" height="15.0" fill="rgb(94,94,202)" rx="2" ry="2" />
+<text  x="17.01" y="527.5" ></text>
+</g>
+<g >
+<title>__futex_wait (1 switches, 0.04%)</title><rect x="15.3" y="2213" width="0.7" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="18.35" y="2223.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::Page,  (22 switches, 0.83%)</title><rect x="1103.3" y="3173" width="14.7" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="1106.28" y="3183.5" ></text>
+</g>
+<g >
+<title>__invoke_r&lt;std::function&lt;bool (1,176 switches, 44.18%)</title><rect x="997.0" y="3717" width="786.3" height="15.0" fill="rgb(105,105,213)" rx="2" ry="2" />
+<text  x="999.96" y="3727.5" >__invoke_r&lt;std::function&lt;bool</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::LeafReader::LoadBatch (1 switches, 0.04%)</title><rect x="13.3" y="3141" width="0.7" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="16.34" y="3151.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::FutureImpl,  (3 switches, 0.11%)</title><rect x="14.0" y="2917" width="2.0" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="17.01" y="2927.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (15 switches, 0.56%)</title><rect x="1107.3" y="2949" width="10.0" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1110.29" y="2959.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1733" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1743.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (3 switches, 0.11%)</title><rect x="14.0" y="2901" width="2.0" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="2911.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Decompress (1 switches, 0.04%)</title><rect x="13.3" y="2933" width="0.7" height="15.0" fill="rgb(104,104,212)" rx="2" ry="2" />
+<text  x="16.34" y="2943.5" ></text>
+</g>
+<g >
+<title>__pthread_cond_wait_common (1,467 switches, 55.11%)</title><rect x="16.0" y="3749" width="981.0" height="15.0" fill="rgb(86,86,195)" rx="2" ry="2" />
+<text  x="19.02" y="3759.5" >__pthread_cond_wait_common</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3493" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3503.5" ></text>
+</g>
+<g >
+<title>arrow::Datum::Datum (1 switches, 0.04%)</title><rect x="14.0" y="437" width="0.7" height="15.0" fill="rgb(109,109,216)" rx="2" ry="2" />
+<text  x="17.01" y="447.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (2 switches, 0.08%)</title><rect x="14.0" y="2165" width="1.3" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="2175.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2453" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2463.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="1106.6" y="2901" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1109.62" y="2911.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2677" width="2.0" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="2687.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::RowGroupGenerator::ReadOneRowGroup (1 switches, 0.04%)</title><rect x="13.3" y="3301" width="0.7" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="16.34" y="3311.5" ></text>
+</g>
+<g >
+<title>graphar::FileSystem::ReadFileToTable (159 switches, 5.97%)</title><rect x="997.0" y="3477" width="106.3" height="15.0" fill="rgb(114,114,221)" rx="2" ry="2" />
+<text  x="999.96" y="3487.5" >graphar::File..</text>
+</g>
+<g >
+<title>parquet::arrow::ColumnReaderImpl::NextBatch (27 switches, 1.01%)</title><rect x="1103.3" y="3285" width="18.0" height="15.0" fill="rgb(137,137,242)" rx="2" ry="2" />
+<text  x="1106.28" y="3295.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1349" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1359.5" ></text>
+</g>
+<g >
+<title>bench (2,662 switches, 100.00%)</title><rect x="10.0" y="3941" width="1780.0" height="15.0" fill="rgb(81,81,191)" rx="2" ry="2" />
+<text  x="13.00" y="3951.5" >bench</text>
+</g>
+<g >
+<title>void arrow::Future&lt;arrow::internal::Empty&gt;::MarkFinished&lt;arrow::internal::Empty, void&gt; (4 switches, 0.15%)</title><rect x="13.3" y="3573" width="2.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="16.34" y="3583.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (16 switches, 0.60%)</title><rect x="1106.6" y="2981" width="10.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1109.62" y="2991.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::_Variadic_union&lt;arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Variadic_union&lt;2ul, std::shared_ptr&lt;arrow::ArrayData&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="229" width="0.7" height="15.0" fill="rgb(109,109,216)" rx="2" ry="2" />
+<text  x="17.01" y="239.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1701" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="1711.5" ></text>
+</g>
+<g >
+<title>__schedule (5 switches, 0.19%)</title><rect x="10.0" y="3845" width="3.3" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="13.00" y="3855.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::MarkFinished (3 switches, 0.11%)</title><rect x="14.0" y="2869" width="2.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.01" y="2879.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (1,467 switches, 55.11%)</title><rect x="16.0" y="3669" width="981.0" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="19.02" y="3679.5" >do_syscall_64</text>
+</g>
+<g >
+<title>measure (1,186 switches, 44.55%)</title><rect x="997.0" y="3781" width="793.0" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="999.96" y="3791.5" >measure</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::operator= (1 switches, 0.04%)</title><rect x="13.3" y="3013" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="16.34" y="3023.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1221" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1231.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::GetResult (990 switches, 37.19%)</title><rect x="1121.3" y="2901" width="662.0" height="15.0" fill="rgb(129,129,235)" rx="2" ry="2" />
+<text  x="1124.33" y="2911.5" >arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::GetResult</text>
+</g>
+<g >
+<title>arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (3 switches, 0.11%)</title><rect x="14.0" y="3141" width="2.0" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.01" y="3151.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1118.0" y="3157" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1120.99" y="3167.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::GetReader (990 switches, 37.19%)</title><rect x="1121.3" y="3253" width="662.0" height="15.0" fill="rgb(106,106,214)" rx="2" ry="2" />
+<text  x="1124.33" y="3263.5" >parquet::arrow::(anonymous namespace)::GetReader</text>
+</g>
+<g >
+<title>arrow::Result&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (3 switches, 0.11%)</title><rect x="14.0" y="3093" width="2.0" height="15.0" fill="rgb(117,117,223)" rx="2" ry="2" />
+<text  x="17.01" y="3103.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="13.3" y="2837" width="0.7" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="16.34" y="2847.5" ></text>
+</g>
+<g >
+<title>futex_wait (1 switches, 0.04%)</title><rect x="14.7" y="1973" width="0.6" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="17.68" y="1983.5" ></text>
+</g>
+<g >
+<title>ReadChunkNeighbors (1,176 switches, 44.18%)</title><rect x="997.0" y="3605" width="786.3" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="999.96" y="3615.5" >ReadChunkNeighbors</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::FutureImpl,  (3 switches, 0.11%)</title><rect x="14.0" y="3269" width="2.0" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="17.01" y="3279.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::Page,  (22 switches, 0.83%)</title><rect x="1103.3" y="3157" width="14.7" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="1106.28" y="3167.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="965" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="975.5" ></text>
+</g>
+<g >
+<title>__futex_abstimed_wait_common64 (159 switches, 5.97%)</title><rect x="997.0" y="3173" width="106.3" height="15.0" fill="rgb(98,98,207)" rx="2" ry="2" />
+<text  x="999.96" y="3183.5" >__futex_absti..</text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (2 switches, 0.08%)</title><rect x="1119.3" y="3093" width="1.4" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1122.32" y="3103.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (1 switches, 0.04%)</title><rect x="15.3" y="2277" width="0.7" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="18.35" y="2287.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="1106.6" y="2869" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1109.62" y="2879.5" ></text>
+</g>
+<g >
+<title>std::variant&lt;arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::variant (1 switches, 0.04%)</title><rect x="14.0" y="421" width="0.7" height="15.0" fill="rgb(111,111,219)" rx="2" ry="2" />
+<text  x="17.01" y="431.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="1103.3" y="2901" width="0.6" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1106.28" y="2911.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="14.0" y="37" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="47.5" ></text>
+</g>
+<g >
+<title>__lll_lock_wait_private (1 switches, 0.04%)</title><rect x="15.3" y="2341" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="18.35" y="2351.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="1103.3" y="2869" width="0.6" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1106.28" y="2879.5" ></text>
+</g>
+<g >
+<title>arrow::io::internal::ReadRangeCache::Impl::Read (990 switches, 37.19%)</title><rect x="1121.3" y="2933" width="662.0" height="15.0" fill="rgb(85,85,195)" rx="2" ry="2" />
+<text  x="1124.33" y="2943.5" >arrow::io::internal::ReadRangeCache::Impl::Read</text>
+</g>
+<g >
+<title>std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt;::back (1 switches, 0.04%)</title><rect x="14.0" y="597" width="0.7" height="15.0" fill="rgb(122,122,228)" rx="2" ry="2" />
+<text  x="17.01" y="607.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::FutureImpl&gt;::~shared_ptr (1 switches, 0.04%)</title><rect x="14.0" y="1589" width="0.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="1599.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::ColumnReaderImpl::NextBatch (1 switches, 0.04%)</title><rect x="13.3" y="3173" width="0.7" height="15.0" fill="rgb(137,137,242)" rx="2" ry="2" />
+<text  x="16.34" y="3183.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (159 switches, 5.97%)</title><rect x="997.0" y="3125" width="106.3" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="999.96" y="3135.5" >x64_sys_call</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3157" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="3167.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (990 switches, 37.19%)</title><rect x="1121.3" y="2661" width="662.0" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="1124.33" y="2671.5" >entry_SYSCALL_64_after_hwframe</text>
+</g>
+<g >
+<title>__invoke&lt;run (1,186 switches, 44.55%)</title><rect x="997.0" y="3829" width="793.0" height="15.0" fill="rgb(114,114,221)" rx="2" ry="2" />
+<text  x="999.96" y="3839.5" >__invoke&lt;run</text>
+</g>
+<g >
+<title>get&lt;std::vector&lt;std::vector&lt;long int&gt; &gt; &gt; (1,176 switches, 44.18%)</title><rect x="997.0" y="3653" width="786.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="999.96" y="3663.5" >get&lt;std::vector&lt;std::vector&lt;long int&gt; &gt; &gt;</text>
+</g>
+<g >
+<title>ReadNeighborArray (1,017 switches, 38.20%)</title><rect x="1103.3" y="3573" width="680.0" height="15.0" fill="rgb(133,133,238)" rx="2" ry="2" />
+<text  x="1106.28" y="3583.5" >ReadNeighborArray</text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::WrapResultOnComplete::Callback&lt;arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, false, false&gt; &gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="917" width="0.7" height="15.0" fill="rgb(102,102,210)" rx="2" ry="2" />
+<text  x="17.01" y="927.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="2485" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="2495.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3477" width="2.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="16.34" y="3487.5" ></text>
+</g>
+<g >
+<title>operator (1 switches, 0.04%)</title><rect x="14.0" y="629" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.01" y="639.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::ArrayData,  (1 switches, 0.04%)</title><rect x="14.0" y="149" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="159.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1103.3" y="2933" width="0.6" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1106.28" y="2943.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (1,467 switches, 55.11%)</title><rect x="16.0" y="3685" width="981.0" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="19.02" y="3695.5" >entry_SYSCALL_64_after_hwframe</text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="13.3" y="2821" width="0.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="16.34" y="2831.5" ></text>
+</g>
+<g >
+<title>OptionalParallelForAsync&lt;parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups (1 switches, 0.04%)</title><rect x="13.3" y="3237" width="0.7" height="15.0" fill="rgb(87,87,196)" rx="2" ry="2" />
+<text  x="16.34" y="3247.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1118.7" y="3125" width="0.6" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1121.66" y="3135.5" ></text>
+</g>
+<g >
+<title>futex_do_wait (1 switches, 0.04%)</title><rect x="15.3" y="2197" width="0.7" height="15.0" fill="rgb(84,84,193)" rx="2" ry="2" />
+<text  x="18.35" y="2207.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ThenOnComplete&lt;arrow::dataset::SlicingGenerator::operator (3 switches, 0.11%)</title><rect x="14.0" y="2629" width="2.0" height="15.0" fill="rgb(124,124,230)" rx="2" ry="2" />
+<text  x="17.01" y="2639.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1717" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1727.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1120.7" y="3173" width="0.6" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1123.66" y="3183.5" ></text>
+</g>
+<g >
+<title>HasNextInternal (1 switches, 0.04%)</title><rect x="13.3" y="3109" width="0.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="16.34" y="3119.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="13.3" y="2773" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="2783.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::FutureImpl,  (1,017 switches, 38.20%)</title><rect x="1103.3" y="3429" width="680.0" height="15.0" fill="rgb(109,109,217)" rx="2" ry="2" />
+<text  x="1106.28" y="3439.5" >std::__shared_ptr_access&lt;arrow::FutureImpl, </text>
+</g>
+<g >
+<title>fifo_pipe_read (10 switches, 0.38%)</title><rect x="1783.3" y="3605" width="6.7" height="15.0" fill="rgb(114,114,221)" rx="2" ry="2" />
+<text  x="1786.31" y="3615.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ThenOnComplete&lt;arrow::EnumeratingGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="2133" width="0.7" height="15.0" fill="rgb(112,112,219)" rx="2" ry="2" />
+<text  x="17.01" y="2143.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::MarkFinished (1 switches, 0.04%)</title><rect x="14.0" y="1813" width="0.7" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="17.01" y="1823.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt;arrow::detail::is_future&lt;arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (4 switches, 0.15%)</title><rect x="13.3" y="3381" width="2.7" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="16.34" y="3391.5" ></text>
+</g>
+<g >
+<title>vfs_read (10 switches, 0.38%)</title><rect x="1783.3" y="3621" width="6.7" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="1786.31" y="3631.5" ></text>
+</g>
+<g >
+<title>graphar::util::(anonymous namespace)::ReadNeighborRun (1,017 switches, 38.20%)</title><rect x="1103.3" y="3589" width="680.0" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="1106.28" y="3599.5" >graphar::util::(anonymous namespace)::ReadNeighborRun</text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ThenOnComplete&lt;arrow::SerialReadaheadGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Callback, arrow::SerialReadaheadGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ErrCallback&gt; &gt;::operator (2 switches, 0.08%)</title><rect x="14.0" y="2389" width="1.3" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="17.01" y="2399.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3717" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3727.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (3 switches, 0.11%)</title><rect x="14.0" y="2501" width="2.0" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="2511.5" ></text>
+</g>
+<g >
+<title>pthread_cond_wait@@GLIBC_2.3.2 (990 switches, 37.19%)</title><rect x="1121.3" y="2741" width="662.0" height="15.0" fill="rgb(137,137,243)" rx="2" ry="2" />
+<text  x="1124.33" y="2751.5" >pthread_cond_wait@@GLIBC_2.3.2</text>
+</g>
+<g >
+<title>__GI___futex_abstimed_wait_cancelable64 (1,467 switches, 55.11%)</title><rect x="16.0" y="3733" width="981.0" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="19.02" y="3743.5" >__GI___futex_abstimed_wait_cancelable64</text>
+</g>
+<g >
+<title>__pthread_cond_wait_common (159 switches, 5.97%)</title><rect x="997.0" y="3221" width="106.3" height="15.0" fill="rgb(86,86,195)" rx="2" ry="2" />
+<text  x="999.96" y="3231.5" >__pthread_con..</text>
+</g>
+<g >
+<title>std::vector&lt;std::function&lt;bool  (1,176 switches, 44.18%)</title><rect x="997.0" y="3765" width="786.3" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="999.96" y="3775.5" >std::vector&lt;std::function&lt;bool </text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;arrow::ReadaheadGenerator&lt;arrow::dataset::EnumeratedRecordBatch&gt;::AddMarkFinishedContinuation (1 switches, 0.04%)</title><rect x="14.0" y="1157" width="0.7" height="15.0" fill="rgb(84,84,193)" rx="2" ry="2" />
+<text  x="17.01" y="1167.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (1 switches, 0.04%)</title><rect x="15.3" y="2309" width="0.7" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="18.35" y="2319.5" ></text>
+</g>
+<g >
+<title>parquet::internal::DefLevelsToBitmap (3 switches, 0.11%)</title><rect x="1118.7" y="3189" width="2.0" height="15.0" fill="rgb(87,87,197)" rx="2" ry="2" />
+<text  x="1121.66" y="3199.5" ></text>
+</g>
+<g >
+<title>void arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::AddCallback&lt;arrow::MappingGenerator&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;, arrow::dataset::EnumeratedRecordBatch&gt;::MappedCallback, arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::WrapResultOnComplete::Callback&lt;arrow::MappingGenerator&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;, arrow::dataset::EnumeratedRecordBatch&gt;::MappedCallback&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="1653" width="0.7" height="15.0" fill="rgb(127,127,233)" rx="2" ry="2" />
+<text  x="17.01" y="1663.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="13.3" y="2853" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="16.34" y="2863.5" ></text>
+</g>
+<g >
+<title>__invoke_impl&lt;std::function&lt;bool (1,176 switches, 44.18%)</title><rect x="997.0" y="3701" width="786.3" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="999.96" y="3711.5" >__invoke_impl&lt;std::function&lt;bool</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;std::function&lt;bool  (1,176 switches, 44.18%)</title><rect x="997.0" y="3733" width="786.3" height="15.0" fill="rgb(121,121,227)" rx="2" ry="2" />
+<text  x="999.96" y="3743.5" >std::_Function_handler&lt;std::function&lt;bool </text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::Page&gt;::operator= (1 switches, 0.04%)</title><rect x="13.3" y="3077" width="0.7" height="15.0" fill="rgb(136,136,241)" rx="2" ry="2" />
+<text  x="16.34" y="3087.5" ></text>
+</g>
+<g >
+<title>__futex_abstimed_wait_common (159 switches, 5.97%)</title><rect x="997.0" y="3189" width="106.3" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="999.96" y="3199.5" >__futex_absti..</text>
+</g>
+<g >
+<title>futex_wait (1,467 switches, 55.11%)</title><rect x="16.0" y="3605" width="981.0" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="19.02" y="3615.5" >futex_wait</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (1 switches, 0.04%)</title><rect x="1103.3" y="2949" width="0.6" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1106.28" y="2959.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::~Future (3 switches, 0.11%)</title><rect x="14.0" y="2949" width="2.0" height="15.0" fill="rgb(101,101,209)" rx="2" ry="2" />
+<text  x="17.01" y="2959.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1957" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1967.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1106.6" y="2949" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1109.62" y="2959.5" ></text>
+</g>
+<g >
+<title>parquet::internal::avx2::FindMinMaxImpl (1 switches, 0.04%)</title><rect x="1120.7" y="3205" width="0.6" height="15.0" fill="rgb(101,101,209)" rx="2" ry="2" />
+<text  x="1123.66" y="3215.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (10 switches, 0.38%)</title><rect x="1783.3" y="3685" width="6.7" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1786.31" y="3695.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups (1,017 switches, 38.20%)</title><rect x="1103.3" y="3365" width="680.0" height="15.0" fill="rgb(90,90,200)" rx="2" ry="2" />
+<text  x="1106.28" y="3375.5" >parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (990 switches, 37.19%)</title><rect x="1121.3" y="3269" width="662.0" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="1124.33" y="3279.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>std::_Sp_counted_base&lt; (1 switches, 0.04%)</title><rect x="14.7" y="2149" width="0.6" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.68" y="2159.5" ></text>
+</g>
+<g >
+<title>operator (1 switches, 0.04%)</title><rect x="13.3" y="3221" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="16.34" y="3231.5" ></text>
+</g>
+<g >
+<title>__schedule (2 switches, 0.08%)</title><rect x="1119.3" y="3045" width="1.4" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1122.32" y="3055.5" ></text>
+</g>
+<g >
+<title>void parquet::internal::standard::DefLevelsToBitmapSimd&lt;false&gt; (3 switches, 0.11%)</title><rect x="1118.7" y="3173" width="2.0" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="1121.66" y="3183.5" ></text>
+</g>
+<g >
+<title>std::unique_lock&lt;std::mutex&gt;::unlock (990 switches, 37.19%)</title><rect x="1121.3" y="2981" width="662.0" height="15.0" fill="rgb(86,86,195)" rx="2" ry="2" />
+<text  x="1124.33" y="2991.5" >std::unique_lock&lt;std::mutex&gt;::unlock</text>
+</g>
+<g >
+<title> (159 switches, 5.97%)</title><rect x="997.0" y="3285" width="106.3" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="999.96" y="3295.5" ></text>
+</g>
+<g >
+<title>parquet::internal::(anonymous namespace)::TypedRecordReader&lt;parquet::PhysicalType&lt; (4 switches, 0.15%)</title><rect x="1118.0" y="3221" width="2.7" height="15.0" fill="rgb(121,121,227)" rx="2" ry="2" />
+<text  x="1120.99" y="3231.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="805" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="815.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (990 switches, 37.19%)</title><rect x="1121.3" y="2645" width="662.0" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1124.33" y="2655.5" >do_syscall_64</text>
+</g>
+<g >
+<title>__futex_wait (159 switches, 5.97%)</title><rect x="997.0" y="3061" width="106.3" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="999.96" y="3071.5" >__futex_wait</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;  (159 switches, 5.97%)</title><rect x="997.0" y="3445" width="106.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3455.5" >arrow::intern..</text>
+</g>
+<g >
+<title>void std::__invoke_impl&lt;void, std::__detail::__variant::_Move_ctor_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Move_ctor_base (1 switches, 0.04%)</title><rect x="14.0" y="277" width="0.7" height="15.0" fill="rgb(105,105,213)" rx="2" ry="2" />
+<text  x="17.01" y="287.5" ></text>
+</g>
+<g >
+<title>__invoke_impl&lt;arrow::Future&lt;std::optional&lt;arrow::compute::ExecBatch&gt; &gt;, arrow::MakeMappedGenerator&lt;dataset::EnumeratedRecordBatch, dataset::(anonymous namespace)::MakeScanNode (1 switches, 0.04%)</title><rect x="14.0" y="661" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="17.01" y="671.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="1106.6" y="2885" width="0.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1109.62" y="2895.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1117.3" y="2981" width="0.7" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1120.32" y="2991.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (2 switches, 0.08%)</title><rect x="14.0" y="2197" width="1.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2207.5" ></text>
+</g>
+<g >
+<title>arrow::MappingGenerator&lt;arrow::dataset::EnumeratedRecordBatch, std::optional&lt;arrow::compute::ExecBatch&gt; &gt;::Callback::operator (1 switches, 0.04%)</title><rect x="14.0" y="741" width="0.7" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="17.01" y="751.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt; (3 switches, 0.11%)</title><rect x="14.0" y="2597" width="2.0" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="17.01" y="2607.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 switches, 0.04%)</title><rect x="14.0" y="1557" width="0.7" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="1567.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (1 switches, 0.04%)</title><rect x="13.3" y="3269" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="16.34" y="3279.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (990 switches, 37.19%)</title><rect x="1121.3" y="2629" width="662.0" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="1124.33" y="2639.5" >x64_sys_call</text>
+</g>
+<g >
+<title>std::_Sp_counted_base&lt; (1 switches, 0.04%)</title><rect x="15.3" y="2389" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="18.35" y="2399.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::RowGroupReader&gt;::~shared_ptr (990 switches, 37.19%)</title><rect x="1121.3" y="3125" width="662.0" height="15.0" fill="rgb(136,136,241)" rx="2" ry="2" />
+<text  x="1124.33" y="3135.5" >std::shared_ptr&lt;parquet::RowGroupReader&gt;::~shared_ptr</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (3 switches, 0.11%)</title><rect x="14.0" y="2773" width="2.0" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="2783.5" ></text>
+</g>
+<g >
+<title>futex_wait (1 switches, 0.04%)</title><rect x="15.3" y="2325" width="0.7" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="18.35" y="2335.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::NextPage (1 switches, 0.04%)</title><rect x="13.3" y="3029" width="0.7" height="15.0" fill="rgb(106,106,214)" rx="2" ry="2" />
+<text  x="16.34" y="3039.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ThenOnComplete&lt;arrow::SerialReadaheadGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Callback, arrow::SerialReadaheadGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ErrCallback&gt;::operator (2 switches, 0.08%)</title><rect x="14.0" y="2373" width="1.3" height="15.0" fill="rgb(106,106,214)" rx="2" ry="2" />
+<text  x="17.01" y="2383.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="14.0" y="85" width="0.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="17.01" y="95.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3173" width="2.0" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="3183.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::AddCallback (3 switches, 0.11%)</title><rect x="14.0" y="3301" width="2.0" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="17.01" y="3311.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::AddCallback (1 switches, 0.04%)</title><rect x="14.0" y="1077" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="17.01" y="1087.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (990 switches, 37.19%)</title><rect x="1121.3" y="3173" width="662.0" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="1124.33" y="3183.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>operator (1,186 switches, 44.55%)</title><rect x="997.0" y="3861" width="793.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3871.5" >operator</text>
+</g>
+<g >
+<title>ReadChunkRequests (159 switches, 5.97%)</title><rect x="997.0" y="3589" width="106.3" height="15.0" fill="rgb(123,123,229)" rx="2" ry="2" />
+<text  x="999.96" y="3599.5" >ReadChunkRequ..</text>
+</g>
+<g >
+<title>operator (1,176 switches, 44.18%)</title><rect x="997.0" y="3685" width="786.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3695.5" >operator</text>
+</g>
+<g >
+<title>arrow::Status::~Status (4 switches, 0.15%)</title><rect x="13.3" y="3589" width="2.7" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="16.34" y="3599.5" ></text>
+</g>
+<g >
+<title>__invoke&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked (1,471 switches, 55.26%)</title><rect x="13.3" y="3829" width="983.7" height="15.0" fill="rgb(109,109,217)" rx="2" ry="2" />
+<text  x="16.34" y="3839.5" >__invoke&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::FutureImpl&gt;::~shared_ptr (1 switches, 0.04%)</title><rect x="14.0" y="1061" width="0.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="1071.5" ></text>
+</g>
+<g >
+<title>__schedule (15 switches, 0.56%)</title><rect x="1107.3" y="2901" width="10.0" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1110.29" y="2911.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="14.7" y="1909" width="0.6" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="17.68" y="1919.5" ></text>
+</g>
+<g >
+<title>operator (1,471 switches, 55.26%)</title><rect x="13.3" y="3861" width="983.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="16.34" y="3871.5" >operator</text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::ThenOnComplete&lt;arrow::ReadaheadGenerator&lt;arrow::dataset::EnumeratedRecordBatch&gt;::AddMarkFinishedContinuation (1 switches, 0.04%)</title><rect x="14.0" y="1173" width="0.7" height="15.0" fill="rgb(96,96,204)" rx="2" ry="2" />
+<text  x="17.01" y="1183.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::LeafReader::NextRowGroup (990 switches, 37.19%)</title><rect x="1121.3" y="3157" width="662.0" height="15.0" fill="rgb(99,99,208)" rx="2" ry="2" />
+<text  x="1124.33" y="3167.5" >parquet::arrow::(anonymous namespace)::LeafReader::NextRowGroup</text>
+</g>
+<g >
+<title>std::atomic&lt;arrow::FutureState&gt;::operator arrow::FutureState (990 switches, 37.19%)</title><rect x="1121.3" y="2773" width="662.0" height="15.0" fill="rgb(82,82,192)" rx="2" ry="2" />
+<text  x="1124.33" y="2783.5" >std::atomic&lt;arrow::FutureState&gt;::operator arrow::FutureState</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (1 switches, 0.04%)</title><rect x="14.0" y="1989" width="0.7" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="1999.5" ></text>
+</g>
+<g >
+<title>void std::allocator_traits&lt;std::allocator&lt;arrow::Datum&gt; &gt;::construct&lt;arrow::Datum, arrow::Datum&gt; (1 switches, 0.04%)</title><rect x="14.0" y="469" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="17.01" y="479.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (15 switches, 0.56%)</title><rect x="1107.3" y="2965" width="10.0" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1110.29" y="2975.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::Destroy (1 switches, 0.04%)</title><rect x="14.0" y="2053" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="17.01" y="2063.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::_Variadic_union&lt;std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Variadic_union&lt;1ul, std::shared_ptr&lt;arrow::ArrayData&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="213" width="0.7" height="15.0" fill="rgb(122,122,228)" rx="2" ry="2" />
+<text  x="17.01" y="223.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 switches, 0.04%)</title><rect x="13.3" y="3157" width="0.7" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="16.34" y="3167.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1103.3" y="2917" width="0.6" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1106.28" y="2927.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Destroy (3 switches, 0.11%)</title><rect x="14.0" y="2565" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2575.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::dataset::EnumeratedRecordBatch&gt;::Destroy (1 switches, 0.04%)</title><rect x="14.0" y="869" width="0.7" height="15.0" fill="rgb(137,137,242)" rx="2" ry="2" />
+<text  x="17.01" y="879.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::DecompressIfNeeded (1 switches, 0.04%)</title><rect x="13.3" y="2965" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="16.34" y="2975.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::_Variant_base&lt;arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Variant_base (1 switches, 0.04%)</title><rect x="14.0" y="405" width="0.7" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="17.01" y="415.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (5 switches, 0.19%)</title><rect x="1103.3" y="3061" width="3.3" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1106.28" y="3071.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="14.0" y="69" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.01" y="79.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (1 switches, 0.04%)</title><rect x="13.3" y="2885" width="0.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="16.34" y="2895.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (1 switches, 0.04%)</title><rect x="1103.3" y="2965" width="0.6" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1106.28" y="2975.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoWait (990 switches, 37.19%)</title><rect x="1121.3" y="2789" width="662.0" height="15.0" fill="rgb(94,94,203)" rx="2" ry="2" />
+<text  x="1124.33" y="2799.5" >arrow::ConcreteFutureImpl::DoWait</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="3045" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="3055.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="1106.6" y="2917" width="0.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1109.62" y="2927.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="1118.7" y="3077" width="0.6" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1121.66" y="3087.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (159 switches, 5.97%)</title><rect x="997.0" y="2997" width="106.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="999.96" y="3007.5" >perf_trace_sc..</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (1 switches, 0.04%)</title><rect x="14.0" y="1765" width="0.7" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="1775.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (1 switches, 0.04%)</title><rect x="1117.3" y="3013" width="0.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1120.32" y="3023.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadColumn (27 switches, 1.01%)</title><rect x="1103.3" y="3301" width="18.0" height="15.0" fill="rgb(119,119,226)" rx="2" ry="2" />
+<text  x="1106.28" y="3311.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="1120.7" y="3109" width="0.6" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1123.66" y="3119.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (5 switches, 0.19%)</title><rect x="1103.3" y="3109" width="3.3" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="1106.28" y="3119.5" ></text>
+</g>
+<g >
+<title>GetFieldReader (990 switches, 37.19%)</title><rect x="1121.3" y="3317" width="662.0" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1124.33" y="3327.5" >GetFieldReader</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (4 switches, 0.15%)</title><rect x="13.3" y="3541" width="2.7" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="16.34" y="3551.5" ></text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;arrow::SerialReadaheadGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Callback, arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;, std::shared_ptr&lt;arrow::RecordBatch&gt; const&amp;&gt; (2 switches, 0.08%)</title><rect x="14.0" y="2357" width="1.3" height="15.0" fill="rgb(127,127,233)" rx="2" ry="2" />
+<text  x="17.01" y="2367.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadRowGroups (1,017 switches, 38.20%)</title><rect x="1103.3" y="3477" width="680.0" height="15.0" fill="rgb(81,81,191)" rx="2" ry="2" />
+<text  x="1106.28" y="3487.5" >parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadRowGroups</text>
+</g>
+<g >
+<title>operator (1,186 switches, 44.55%)</title><rect x="997.0" y="3797" width="793.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3807.5" >operator</text>
+</g>
+<g >
+<title>arrow::MergedGenerator&lt;arrow::dataset::EnumeratedRecordBatch&gt;::InnerCallback::operator (1 switches, 0.04%)</title><rect x="14.0" y="1301" width="0.7" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="17.01" y="1311.5" ></text>
+</g>
+<g >
+<title>arrow::internal::SerialExecutor::RunLoop (159 switches, 5.97%)</title><rect x="997.0" y="3349" width="106.3" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="999.96" y="3359.5" >arrow::intern..</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3349" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="3359.5" ></text>
+</g>
+<g >
+<title>ksys_read (10 switches, 0.38%)</title><rect x="1783.3" y="3637" width="6.7" height="15.0" fill="rgb(109,109,217)" rx="2" ry="2" />
+<text  x="1786.31" y="3647.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3333" width="2.0" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="3343.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::internal::SerialExecutor::State,  (159 switches, 5.97%)</title><rect x="997.0" y="3301" width="106.3" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="999.96" y="3311.5" >std::__shared..</text>
+</g>
+<g >
+<title>~shared_ptr (1 switches, 0.04%)</title><rect x="13.3" y="3349" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="16.34" y="3359.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (4 switches, 0.15%)</title><rect x="13.3" y="3509" width="2.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="16.34" y="3519.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (1 switches, 0.04%)</title><rect x="14.7" y="2037" width="0.6" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="17.68" y="2047.5" ></text>
+</g>
+<g >
+<title>void std::__new_allocator&lt;arrow::Datum&gt;::construct&lt;arrow::Datum, arrow::Datum&gt; (1 switches, 0.04%)</title><rect x="14.0" y="453" width="0.7" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="463.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::MarkFinished (2 switches, 0.08%)</title><rect x="14.0" y="2293" width="1.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.01" y="2303.5" ></text>
+</g>
+<g >
+<title>__GI___futex_abstimed_wait_cancelable64 (159 switches, 5.97%)</title><rect x="997.0" y="3205" width="106.3" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="999.96" y="3215.5" >__GI___futex_..</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (4 switches, 0.15%)</title><rect x="13.3" y="3525" width="2.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="16.34" y="3535.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::LeafReader::LoadBatch (27 switches, 1.01%)</title><rect x="1103.3" y="3253" width="18.0" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="1106.28" y="3263.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (3 switches, 0.11%)</title><rect x="14.0" y="3109" width="2.0" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.01" y="3119.5" ></text>
+</g>
+<g >
+<title>parquet::internal::avx2::GreaterThanBitmapImpl (2 switches, 0.08%)</title><rect x="1119.3" y="3141" width="1.4" height="15.0" fill="rgb(101,101,210)" rx="2" ry="2" />
+<text  x="1122.32" y="3151.5" ></text>
+</g>
+<g >
+<title>window (10 switches, 0.38%)</title><rect x="1783.3" y="3765" width="6.7" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="1786.31" y="3775.5" ></text>
+</g>
+<g >
+<title>std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt;::_S_relocate (1 switches, 0.04%)</title><rect x="14.0" y="533" width="0.7" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="17.01" y="543.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (2 switches, 0.08%)</title><rect x="14.0" y="2405" width="1.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2415.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3205" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="3215.5" ></text>
+</g>
+<g >
+<title>operator (27 switches, 1.01%)</title><rect x="1103.3" y="3333" width="18.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1106.28" y="3343.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::MarkFinished (1 switches, 0.04%)</title><rect x="14.0" y="1413" width="0.7" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="17.01" y="1423.5" ></text>
+</g>
+<g >
+<title>__schedule (1 switches, 0.04%)</title><rect x="15.3" y="2165" width="0.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="18.35" y="2175.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::~Result (1 switches, 0.04%)</title><rect x="14.0" y="1845" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.01" y="1855.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::NextPage (22 switches, 0.83%)</title><rect x="1103.3" y="3141" width="14.7" height="15.0" fill="rgb(106,106,214)" rx="2" ry="2" />
+<text  x="1106.28" y="3151.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1317" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="1327.5" ></text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked (1,471 switches, 55.26%)</title><rect x="13.3" y="3877" width="983.7" height="15.0" fill="rgb(119,119,226)" rx="2" ry="2" />
+<text  x="16.34" y="3887.5" >std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3733" width="2.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="16.34" y="3743.5" ></text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;arrow::dataset::SlicingGenerator::operator (3 switches, 0.11%)</title><rect x="14.0" y="2613" width="2.0" height="15.0" fill="rgb(123,123,230)" rx="2" ry="2" />
+<text  x="17.01" y="2623.5" ></text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;arrow::EnumeratingGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="2101" width="0.7" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="17.01" y="2111.5" ></text>
+</g>
+<g >
+<title>__gnu_cxx::__exchange_and_add_dispatch (1 switches, 0.04%)</title><rect x="15.3" y="2373" width="0.7" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="18.35" y="2383.5" ></text>
+</g>
+<g >
+<title>do_syscall_64 (159 switches, 5.97%)</title><rect x="997.0" y="3141" width="106.3" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="999.96" y="3151.5" >do_syscall_64</text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::~Result (3 switches, 0.11%)</title><rect x="14.0" y="2581" width="2.0" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="17.01" y="2591.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (17 switches, 0.64%)</title><rect x="1106.6" y="3109" width="11.4" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="1109.62" y="3119.5" ></text>
+</g>
+<g >
+<title>arrow::FutureImpl::AddCallback (1 switches, 0.04%)</title><rect x="14.0" y="1093" width="0.7" height="15.0" fill="rgb(102,102,210)" rx="2" ry="2" />
+<text  x="17.01" y="1103.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="15.3" y="2149" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="18.35" y="2159.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (1 switches, 0.04%)</title><rect x="15.3" y="2357" width="0.7" height="15.0" fill="rgb(114,114,221)" rx="2" ry="2" />
+<text  x="18.35" y="2367.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (4 switches, 0.15%)</title><rect x="1103.9" y="2933" width="2.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1106.94" y="2943.5" ></text>
+</g>
+<g >
+<title>do_futex (159 switches, 5.97%)</title><rect x="997.0" y="3093" width="106.3" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="999.96" y="3103.5" >do_futex</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::internal::SerialExecutor::State,  (159 switches, 5.97%)</title><rect x="997.0" y="3253" width="106.3" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="999.96" y="3263.5" >std::__shared..</text>
+</g>
+<g >
+<title>[libstdc++.so.6.0.33] (2,657 switches, 99.81%)</title><rect x="13.3" y="3893" width="1776.7" height="15.0" fill="rgb(93,93,202)" rx="2" ry="2" />
+<text  x="16.34" y="3903.5" >[libstdc++.so.6.0.33]</text>
+</g>
+<g >
+<title>futex_do_wait (159 switches, 5.97%)</title><rect x="997.0" y="3045" width="106.3" height="15.0" fill="rgb(84,84,193)" rx="2" ry="2" />
+<text  x="999.96" y="3055.5" >futex_do_wait</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1253" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1263.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3685" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3695.5" ></text>
+</g>
+<g >
+<title>futex_wait (1 switches, 0.04%)</title><rect x="15.3" y="2229" width="0.7" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="18.35" y="2239.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (4 switches, 0.15%)</title><rect x="1103.9" y="2885" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1106.94" y="2895.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="14.0" y="117" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="17.01" y="127.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (1,467 switches, 55.11%)</title><rect x="16.0" y="3653" width="981.0" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="19.02" y="3663.5" >x64_sys_call</text>
+</g>
+<g >
+<title>_M_invoke&lt;0&gt; (1,186 switches, 44.55%)</title><rect x="997.0" y="3845" width="793.0" height="15.0" fill="rgb(108,108,216)" rx="2" ry="2" />
+<text  x="999.96" y="3855.5" >_M_invoke&lt;0&gt;</text>
+</g>
+<g >
+<title>operator (1,471 switches, 55.26%)</title><rect x="13.3" y="3797" width="983.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="16.34" y="3807.5" >operator</text>
+</g>
+<g >
+<title>graphar::FileSystem::ReadFileToTable (1,017 switches, 38.20%)</title><rect x="1103.3" y="3541" width="680.0" height="15.0" fill="rgb(114,114,221)" rx="2" ry="2" />
+<text  x="1106.28" y="3551.5" >graphar::FileSystem::ReadFileToTable</text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1106.6" y="2933" width="0.7" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1109.62" y="2943.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="3221" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="3231.5" ></text>
+</g>
+<g >
+<title> (1,017 switches, 38.20%)</title><rect x="1103.3" y="3413" width="680.0" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1106.28" y="3423.5" ></text>
+</g>
+<g >
+<title>__x64_sys_futex (1,467 switches, 55.11%)</title><rect x="16.0" y="3637" width="981.0" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="19.02" y="3647.5" >__x64_sys_futex</text>
+</g>
+<g >
+<title>parquet::RowGroupReader::GetColumnPageReader (990 switches, 37.19%)</title><rect x="1121.3" y="3077" width="662.0" height="15.0" fill="rgb(82,82,192)" rx="2" ry="2" />
+<text  x="1124.33" y="3087.5" >parquet::RowGroupReader::GetColumnPageReader</text>
+</g>
+<g >
+<title>_M_invoke&lt;0&gt; (1,471 switches, 55.26%)</title><rect x="13.3" y="3845" width="983.7" height="15.0" fill="rgb(108,108,216)" rx="2" ry="2" />
+<text  x="16.34" y="3855.5" >_M_invoke&lt;0&gt;</text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="14.7" y="1893" width="0.6" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.68" y="1903.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (990 switches, 37.19%)</title><rect x="1121.3" y="3093" width="662.0" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="1124.33" y="3103.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>__pthread_cond_wait_common (990 switches, 37.19%)</title><rect x="1121.3" y="2725" width="662.0" height="15.0" fill="rgb(86,86,195)" rx="2" ry="2" />
+<text  x="1124.33" y="2735.5" >__pthread_cond_wait_common</text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="13.3" y="2805" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="16.34" y="2815.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (5 switches, 0.19%)</title><rect x="10.0" y="3893" width="3.3" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="13.00" y="3903.5" ></text>
+</g>
+<g >
+<title>do_futex (990 switches, 37.19%)</title><rect x="1121.3" y="2597" width="662.0" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="1124.33" y="2607.5" >do_futex</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 switches, 0.04%)</title><rect x="13.3" y="2949" width="0.7" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="16.34" y="2959.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (4 switches, 0.15%)</title><rect x="13.3" y="3461" width="2.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="16.34" y="3471.5" ></text>
+</g>
+<g >
+<title>decltype (1 switches, 0.04%)</title><rect x="14.0" y="325" width="0.7" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="17.01" y="335.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::RowGroupGenerator::FetchNext (1 switches, 0.04%)</title><rect x="13.3" y="3365" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="16.34" y="3375.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (4 switches, 0.15%)</title><rect x="13.3" y="3701" width="2.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="16.34" y="3711.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1237" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1247.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::dataset::EnumeratedRecordBatch&gt;::~Result (1 switches, 0.04%)</title><rect x="14.0" y="885" width="0.7" height="15.0" fill="rgb(110,110,217)" rx="2" ry="2" />
+<text  x="17.01" y="895.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::Page,  (1 switches, 0.04%)</title><rect x="13.3" y="3061" width="0.7" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="16.34" y="3071.5" ></text>
+</g>
+<g >
+<title>std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, std::allocator&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; &gt; &gt;::~vector (1,017 switches, 38.20%)</title><rect x="1103.3" y="3557" width="680.0" height="15.0" fill="rgb(138,138,243)" rx="2" ry="2" />
+<text  x="1106.28" y="3567.5" >std::vector&lt;std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;, s..</text>
+</g>
+<g >
+<title>std::vector&lt;int, std::allocator&lt;int&gt; &gt;::~vector (1,017 switches, 38.20%)</title><rect x="1103.3" y="3509" width="680.0" height="15.0" fill="rgb(137,137,242)" rx="2" ry="2" />
+<text  x="1106.28" y="3519.5" >std::vector&lt;int, std::allocator&lt;int&gt; &gt;::~vector</text>
+</g>
+<g >
+<title>Bench::NeighborsApi (1,176 switches, 44.18%)</title><rect x="997.0" y="3669" width="786.3" height="15.0" fill="rgb(122,122,229)" rx="2" ry="2" />
+<text  x="999.96" y="3679.5" >Bench::NeighborsApi</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoWait (990 switches, 37.19%)</title><rect x="1121.3" y="2821" width="662.0" height="15.0" fill="rgb(94,94,203)" rx="2" ry="2" />
+<text  x="1124.33" y="2831.5" >arrow::ConcreteFutureImpl::DoWait</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1525" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1535.5" ></text>
+</g>
+<g >
+<title>void std::__detail::__variant::__raw_idx_visit&lt;std::__detail::__variant::_Move_ctor_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Move_ctor_base (1 switches, 0.04%)</title><rect x="14.0" y="341" width="0.7" height="15.0" fill="rgb(118,118,224)" rx="2" ry="2" />
+<text  x="17.01" y="351.5" ></text>
+</g>
+<g >
+<title>futex_do_wait (1,467 switches, 55.11%)</title><rect x="16.0" y="3573" width="981.0" height="15.0" fill="rgb(84,84,193)" rx="2" ry="2" />
+<text  x="19.02" y="3583.5" >futex_do_wait</text>
+</g>
+<g >
+<title>schedule (1,467 switches, 55.11%)</title><rect x="16.0" y="3557" width="981.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="19.02" y="3567.5" >schedule</text>
+</g>
+<g >
+<title>__x64_sys_futex (990 switches, 37.19%)</title><rect x="1121.3" y="2613" width="662.0" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1124.33" y="2623.5" >__x64_sys_futex</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2981" width="2.0" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="2991.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (1 switches, 0.04%)</title><rect x="13.3" y="2981" width="0.7" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="16.34" y="2991.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1117.3" y="2997" width="0.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1120.32" y="3007.5" ></text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (159 switches, 5.97%)</title><rect x="997.0" y="3157" width="106.3" height="15.0" fill="rgb(96,96,205)" rx="2" ry="2" />
+<text  x="999.96" y="3167.5" >entry_SYSCALL..</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (2 switches, 0.08%)</title><rect x="14.0" y="2245" width="1.3" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="2255.5" ></text>
+</g>
+<g >
+<title>schedule (159 switches, 5.97%)</title><rect x="997.0" y="3029" width="106.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3039.5" >schedule</text>
+</g>
+<g >
+<title>arrow::Status::Status (990 switches, 37.19%)</title><rect x="1121.3" y="3045" width="662.0" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1124.33" y="3055.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;graphar::Expression,  (159 switches, 5.97%)</title><rect x="997.0" y="3509" width="106.3" height="15.0" fill="rgb(85,85,195)" rx="2" ry="2" />
+<text  x="999.96" y="3519.5" >std::__shared..</text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="15.3" y="2181" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="18.35" y="2191.5" ></text>
+</g>
+<g >
+<title>futex_wait (990 switches, 37.19%)</title><rect x="1121.3" y="2581" width="662.0" height="15.0" fill="rgb(116,116,223)" rx="2" ry="2" />
+<text  x="1124.33" y="2591.5" >futex_wait</text>
+</g>
+<g >
+<title>arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, false, false&gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="901" width="0.7" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="17.01" y="911.5" ></text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (2 switches, 0.08%)</title><rect x="1119.3" y="3109" width="1.4" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1122.32" y="3119.5" ></text>
+</g>
+<g >
+<title>__schedule (159 switches, 5.97%)</title><rect x="997.0" y="3013" width="106.3" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="999.96" y="3023.5" >__schedule</text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (5 switches, 0.19%)</title><rect x="10.0" y="3909" width="3.3" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="13.00" y="3919.5" ></text>
+</g>
+<g >
+<title>anon_pipe_read (10 switches, 0.38%)</title><rect x="1783.3" y="3589" width="6.7" height="15.0" fill="rgb(112,112,219)" rx="2" ry="2" />
+<text  x="1786.31" y="3599.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (3 switches, 0.11%)</title><rect x="14.0" y="3253" width="2.0" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="17.01" y="3263.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::~Result (2 switches, 0.08%)</title><rect x="14.0" y="2277" width="1.3" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="17.01" y="2287.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::Table&gt; &gt; arrow::internal::SerialExecutor::RunInSerialExecutor&lt;std::shared_ptr&lt;arrow::Table&gt;, arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;, arrow::Result&lt;std::shared_ptr&lt;arrow::Table&gt; &gt; &gt; (159 switches, 5.97%)</title><rect x="997.0" y="3365" width="106.3" height="15.0" fill="rgb(92,92,201)" rx="2" ry="2" />
+<text  x="999.96" y="3375.5" >arrow::Result..</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::MappingGenerator&lt;arrow::dataset::EnumeratedRecordBatch, std::optional&lt;arrow::compute::ExecBatch&gt; &gt;::State&gt;::shared_ptr (1 switches, 0.04%)</title><rect x="14.0" y="725" width="0.7" height="15.0" fill="rgb(136,136,241)" rx="2" ry="2" />
+<text  x="17.01" y="735.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;* arrow::FutureImpl::CastResult&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt; (990 switches, 37.19%)</title><rect x="1121.3" y="2885" width="662.0" height="15.0" fill="rgb(103,103,211)" rx="2" ry="2" />
+<text  x="1124.33" y="2895.5" >arrow::Result&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;* arrow::FutureImpl::CastResult&lt;std::shared_p..</text>
+</g>
+<g >
+<title>all (2,662 switches, 100%)</title><rect x="10.0" y="3957" width="1780.0" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="13.00" y="3967.5" ></text>
+</g>
+<g >
+<title>std::_Sp_counted_base&lt; (1 switches, 0.04%)</title><rect x="14.7" y="2133" width="0.6" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.68" y="2143.5" ></text>
+</g>
+<g >
+<title>cfree@GLIBC_2.2.5 (1 switches, 0.04%)</title><rect x="14.7" y="2101" width="0.6" height="15.0" fill="rgb(114,114,221)" rx="2" ry="2" />
+<text  x="17.68" y="2111.5" ></text>
+</g>
+<g >
+<title>pthread_cond_wait@@GLIBC_2.3.2 (1,467 switches, 55.11%)</title><rect x="16.0" y="3765" width="981.0" height="15.0" fill="rgb(137,137,243)" rx="2" ry="2" />
+<text  x="19.02" y="3775.5" >pthread_cond_wait@@GLIBC_2.3.2</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::arrow::ReaderContext&gt;::~shared_ptr (990 switches, 37.19%)</title><rect x="1121.3" y="3301" width="662.0" height="15.0" fill="rgb(119,119,226)" rx="2" ry="2" />
+<text  x="1124.33" y="3311.5" >std::shared_ptr&lt;parquet::arrow::ReaderContext&gt;::~shared_ptr</text>
+</g>
+<g >
+<title>do_futex (1 switches, 0.04%)</title><rect x="15.3" y="2245" width="0.7" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="18.35" y="2255.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::Destroy (1 switches, 0.04%)</title><rect x="14.0" y="1781" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="17.01" y="1791.5" ></text>
+</g>
+<g >
+<title>ReadValuesSpaced (1 switches, 0.04%)</title><rect x="1118.0" y="3189" width="0.7" height="15.0" fill="rgb(138,138,243)" rx="2" ry="2" />
+<text  x="1120.99" y="3199.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::DecompressIfNeeded (17 switches, 0.64%)</title><rect x="1106.6" y="3077" width="11.4" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="1109.62" y="3087.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 switches, 0.19%)</title><rect x="1103.3" y="2981" width="3.3" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1106.28" y="2991.5" ></text>
+</g>
+<g >
+<title>wait&lt;arrow::internal::SerialExecutor::RunLoop (159 switches, 5.97%)</title><rect x="997.0" y="3333" width="106.3" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="999.96" y="3343.5" >wait&lt;arrow::i..</text>
+</g>
+<g >
+<title>__schedule (4 switches, 0.15%)</title><rect x="1103.9" y="2901" width="2.7" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1106.94" y="2911.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1,467 switches, 55.11%)</title><rect x="16.0" y="3525" width="981.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="19.02" y="3535.5" >perf_trace_sched_switch</text>
+</g>
+<g >
+<title>arrow::Datum* std::__relocate_a_1&lt;arrow::Datum*, arrow::Datum*, std::allocator&lt;arrow::Datum&gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="501" width="0.7" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="17.01" y="511.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3189" width="2.0" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="3199.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::~Result (2 switches, 0.08%)</title><rect x="14.0" y="2325" width="1.3" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="17.01" y="2335.5" ></text>
+</g>
+<g >
+<title>futex_do_wait (990 switches, 37.19%)</title><rect x="1121.3" y="2549" width="662.0" height="15.0" fill="rgb(84,84,193)" rx="2" ry="2" />
+<text  x="1124.33" y="2559.5" >futex_do_wait</text>
+</g>
+<g >
+<title>__schedule (1,467 switches, 55.11%)</title><rect x="16.0" y="3541" width="981.0" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="19.02" y="3551.5" >__schedule</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (1 switches, 0.04%)</title><rect x="14.0" y="1269" width="0.7" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="1279.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="981" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="991.5" ></text>
+</g>
+<g >
+<title>arrow::MappingGenerator&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;, arrow::dataset::EnumeratedRecordBatch&gt;::Callback::operator (1 switches, 0.04%)</title><rect x="14.0" y="1669" width="0.7" height="15.0" fill="rgb(118,118,225)" rx="2" ry="2" />
+<text  x="17.01" y="1679.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (990 switches, 37.19%)</title><rect x="1121.3" y="3349" width="662.0" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1124.33" y="3359.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::MarkFinished (3 switches, 0.11%)</title><rect x="14.0" y="2549" width="2.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.01" y="2559.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::ColumnReaderImplBase&lt;parquet::PhysicalType&lt; (22 switches, 0.83%)</title><rect x="1103.3" y="3205" width="14.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1106.28" y="3215.5" ></text>
+</g>
+<g >
+<title>unsigned long parquet::internal::avx2::LevelsToBitmap&lt;parquet::internal::avx2::GreaterThanBitmapImpl (2 switches, 0.08%)</title><rect x="1119.3" y="3125" width="1.4" height="15.0" fill="rgb(112,112,219)" rx="2" ry="2" />
+<text  x="1122.32" y="3135.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (990 switches, 37.19%)</title><rect x="1121.3" y="2501" width="662.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1124.33" y="2511.5" >perf_trace_sched_switch</text>
+</g>
+<g >
+<title>asm_sysvec_apic_timer_interrupt (4 switches, 0.15%)</title><rect x="1103.9" y="2965" width="2.7" height="15.0" fill="rgb(113,113,220)" rx="2" ry="2" />
+<text  x="1106.94" y="2975.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Destroy (2 switches, 0.08%)</title><rect x="14.0" y="2309" width="1.3" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2319.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1189" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="1199.5" ></text>
+</g>
+<g >
+<title>arrow::io::internal::ReadRangeCache::LazyImpl::Read (990 switches, 37.19%)</title><rect x="1121.3" y="3013" width="662.0" height="15.0" fill="rgb(101,101,209)" rx="2" ry="2" />
+<text  x="1124.33" y="3023.5" >arrow::io::internal::ReadRangeCache::LazyImpl::Read</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (1 switches, 0.04%)</title><rect x="14.0" y="837" width="0.7" height="15.0" fill="rgb(133,133,239)" rx="2" ry="2" />
+<text  x="17.01" y="847.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (27 switches, 1.01%)</title><rect x="1103.3" y="3269" width="18.0" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1106.28" y="3279.5" ></text>
+</g>
+<g >
+<title>std::_Vector_base&lt;int, std::allocator&lt;int&gt; &gt;::~_Vector_base (1,017 switches, 38.20%)</title><rect x="1103.3" y="3493" width="680.0" height="15.0" fill="rgb(135,135,241)" rx="2" ry="2" />
+<text  x="1106.28" y="3503.5" >std::_Vector_base&lt;int, std::allocator&lt;int&gt; &gt;::~_Vector_base</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups (1 switches, 0.04%)</title><rect x="13.3" y="3253" width="0.7" height="15.0" fill="rgb(90,90,200)" rx="2" ry="2" />
+<text  x="16.34" y="3263.5" ></text>
+</g>
+<g >
+<title>schedule (15 switches, 0.56%)</title><rect x="1107.3" y="2917" width="10.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1110.29" y="2927.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="2741" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="2751.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1509" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1519.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="14.7" y="1925" width="0.6" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="17.68" y="1935.5" ></text>
+</g>
+<g >
+<title>pthread_cond_wait@@GLIBC_2.3.2 (159 switches, 5.97%)</title><rect x="997.0" y="3237" width="106.3" height="15.0" fill="rgb(137,137,243)" rx="2" ry="2" />
+<text  x="999.96" y="3247.5" >pthread_cond_..</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="3013" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="3023.5" ></text>
+</g>
+<g >
+<title>__gthread_mutex_unlock (990 switches, 37.19%)</title><rect x="1121.3" y="2949" width="662.0" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="1124.33" y="2959.5" >__gthread_mutex_unlock</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::DataType,  (990 switches, 37.19%)</title><rect x="1121.3" y="3189" width="662.0" height="15.0" fill="rgb(127,127,233)" rx="2" ry="2" />
+<text  x="1124.33" y="3199.5" >std::__shared_ptr&lt;arrow::DataType, </text>
+</g>
+<g >
+<title>__invoke_impl&lt;void, run (1,186 switches, 44.55%)</title><rect x="997.0" y="3813" width="793.0" height="15.0" fill="rgb(100,100,208)" rx="2" ry="2" />
+<text  x="999.96" y="3823.5" >__invoke_impl&lt;void, run</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::Page,  (1 switches, 0.04%)</title><rect x="13.3" y="3045" width="0.7" height="15.0" fill="rgb(117,117,224)" rx="2" ry="2" />
+<text  x="16.34" y="3055.5" ></text>
+</g>
+<g >
+<title>parquet::internal::FindMinMaxAvx2 (1 switches, 0.04%)</title><rect x="1120.7" y="3221" width="0.6" height="15.0" fill="rgb(105,105,212)" rx="2" ry="2" />
+<text  x="1123.66" y="3231.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (5 switches, 0.19%)</title><rect x="1103.3" y="3093" width="3.3" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="1106.28" y="3103.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="1118.0" y="3109" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1120.99" y="3119.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (15 switches, 0.56%)</title><rect x="1107.3" y="2885" width="10.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1110.29" y="2895.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::FutureImpl&gt;::~shared_ptr (3 switches, 0.11%)</title><rect x="14.0" y="3285" width="2.0" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="17.01" y="3295.5" ></text>
+</g>
+<g >
+<title>arrow::internal::Executor::DoTransfer&lt;arrow::internal::Empty, arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Status&gt; (4 switches, 0.15%)</title><rect x="13.3" y="3605" width="2.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="16.34" y="3615.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Destroy (3 switches, 0.11%)</title><rect x="14.0" y="2517" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2527.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::_Copy_assign_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Copy_assign_base (1 switches, 0.04%)</title><rect x="14.0" y="373" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="383.5" ></text>
+</g>
+<g >
+<title>std::unique_lock&lt;std::mutex&gt;::~unique_lock (990 switches, 37.19%)</title><rect x="1121.3" y="2997" width="662.0" height="15.0" fill="rgb(93,93,202)" rx="2" ry="2" />
+<text  x="1124.33" y="3007.5" >std::unique_lock&lt;std::mutex&gt;::~unique_lock</text>
+</g>
+<g >
+<title>ZSTD_decompress (17 switches, 0.64%)</title><rect x="1106.6" y="3029" width="11.4" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="1109.62" y="3039.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="3237" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="3247.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="1103.3" y="2853" width="0.6" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1106.28" y="2863.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::Destroy (3 switches, 0.11%)</title><rect x="14.0" y="2837" width="2.0" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2847.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::ThenOnComplete&lt;arrow::EnumeratingGenerator&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::operator (1 switches, 0.04%)</title><rect x="14.0" y="2117" width="0.7" height="15.0" fill="rgb(93,93,202)" rx="2" ry="2" />
+<text  x="17.01" y="2127.5" ></text>
+</g>
+<g >
+<title>__futex_abstimed_wait_common64 (990 switches, 37.19%)</title><rect x="1121.3" y="2677" width="662.0" height="15.0" fill="rgb(98,98,207)" rx="2" ry="2" />
+<text  x="1124.33" y="2687.5" >__futex_abstimed_wait_common64</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (1 switches, 0.04%)</title><rect x="1106.6" y="2965" width="0.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="1109.62" y="2975.5" ></text>
+</g>
+<g >
+<title>OptionalParallelForAsync&lt;parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups (27 switches, 1.01%)</title><rect x="1103.3" y="3349" width="18.0" height="15.0" fill="rgb(87,87,196)" rx="2" ry="2" />
+<text  x="1106.28" y="3359.5" ></text>
+</g>
+<g >
+<title>ZSTD_decompress (1 switches, 0.04%)</title><rect x="13.3" y="2917" width="0.7" height="15.0" fill="rgb(125,125,231)" rx="2" ry="2" />
+<text  x="16.34" y="2927.5" ></text>
+</g>
+<g >
+<title>Then&lt;parquet::arrow::RowGroupGenerator::ReadOneRowGroup (1 switches, 0.04%)</title><rect x="13.3" y="3285" width="0.7" height="15.0" fill="rgb(84,84,194)" rx="2" ry="2" />
+<text  x="16.34" y="3295.5" ></text>
+</g>
+<g >
+<title>~__shared_ptr (1 switches, 0.04%)</title><rect x="13.3" y="3333" width="0.7" height="15.0" fill="rgb(101,101,209)" rx="2" ry="2" />
+<text  x="16.34" y="3343.5" ></text>
+</g>
+<g >
+<title>start_thread (2,657 switches, 99.81%)</title><rect x="13.3" y="3909" width="1776.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="16.34" y="3919.5" >start_thread</text>
+</g>
+<g >
+<title>std::__detail::__variant::_Move_assign_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Move_assign_base (1 switches, 0.04%)</title><rect x="14.0" y="389" width="0.7" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="17.01" y="399.5" ></text>
+</g>
+<g >
+<title>__schedule (990 switches, 37.19%)</title><rect x="1121.3" y="2517" width="662.0" height="15.0" fill="rgb(107,107,214)" rx="2" ry="2" />
+<text  x="1124.33" y="2527.5" >__schedule</text>
+</g>
+<g >
+<title>std::enable_if&lt; (2 switches, 0.08%)</title><rect x="14.0" y="2341" width="1.3" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="17.01" y="2351.5" ></text>
+</g>
+<g >
+<title>parquet::internal::(anonymous namespace)::TypedRecordReader&lt;parquet::PhysicalType&lt; (4 switches, 0.15%)</title><rect x="1118.0" y="3205" width="2.7" height="15.0" fill="rgb(121,121,227)" rx="2" ry="2" />
+<text  x="1120.99" y="3215.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (17 switches, 0.64%)</title><rect x="1106.6" y="3125" width="11.4" height="15.0" fill="rgb(137,137,242)" rx="2" ry="2" />
+<text  x="1109.62" y="3135.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1749" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1759.5" ></text>
+</g>
+<g >
+<title>std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt;::end (1 switches, 0.04%)</title><rect x="14.0" y="581" width="0.7" height="15.0" fill="rgb(99,99,208)" rx="2" ry="2" />
+<text  x="17.01" y="591.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Decompress (17 switches, 0.64%)</title><rect x="1106.6" y="3045" width="11.4" height="15.0" fill="rgb(104,104,212)" rx="2" ry="2" />
+<text  x="1109.62" y="3055.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;::~Result (3 switches, 0.11%)</title><rect x="14.0" y="2533" width="2.0" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="17.01" y="2543.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (3 switches, 0.11%)</title><rect x="14.0" y="3077" width="2.0" height="15.0" fill="rgb(117,117,223)" rx="2" ry="2" />
+<text  x="17.01" y="3087.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1205" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="1215.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::MarkFinished (1 switches, 0.04%)</title><rect x="14.0" y="2037" width="0.7" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="17.01" y="2047.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (1 switches, 0.04%)</title><rect x="1118.0" y="3141" width="0.7" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1120.99" y="3151.5" ></text>
+</g>
+<g >
+<title>std::function&lt;bool  (1,176 switches, 44.18%)</title><rect x="997.0" y="3749" width="786.3" height="15.0" fill="rgb(130,130,235)" rx="2" ry="2" />
+<text  x="999.96" y="3759.5" >std::function&lt;bool </text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="997" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1007.5" ></text>
+</g>
+<g >
+<title>__invoke_r&lt;arrow::Future&lt;std::optional&lt;arrow::compute::ExecBatch&gt; &gt;, arrow::MakeMappedGenerator&lt;dataset::EnumeratedRecordBatch, dataset::(anonymous namespace)::MakeScanNode (1 switches, 0.04%)</title><rect x="14.0" y="677" width="0.7" height="15.0" fill="rgb(136,136,241)" rx="2" ry="2" />
+<text  x="17.01" y="687.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1973" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1983.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1893" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="1903.5" ></text>
+</g>
+<g >
+<title>std::__detail::__variant::_Move_ctor_base&lt;false, arrow::Datum::Empty, std::shared_ptr&lt;arrow::Scalar&gt;, std::shared_ptr&lt;arrow::ArrayData&gt;, std::shared_ptr&lt;arrow::ChunkedArray&gt;, std::shared_ptr&lt;arrow::RecordBatch&gt;, std::shared_ptr&lt;arrow::Table&gt; &gt;::_Move_ctor_base (1 switches, 0.04%)</title><rect x="14.0" y="357" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="367.5" ></text>
+</g>
+<g >
+<title>ZSTD_decompress_usingDDict (5 switches, 0.19%)</title><rect x="1103.3" y="3013" width="3.3" height="15.0" fill="rgb(110,110,218)" rx="2" ry="2" />
+<text  x="1106.28" y="3023.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::MappingGenerator&lt;arrow::dataset::EnumeratedRecordBatch, std::optional&lt;arrow::compute::ExecBatch&gt; &gt;::State,  (1 switches, 0.04%)</title><rect x="14.0" y="709" width="0.7" height="15.0" fill="rgb(112,112,220)" rx="2" ry="2" />
+<text  x="17.01" y="719.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2421" width="2.0" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="2431.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::RecordBatch&gt;::~shared_ptr (3 switches, 0.11%)</title><rect x="14.0" y="2805" width="2.0" height="15.0" fill="rgb(82,82,192)" rx="2" ry="2" />
+<text  x="17.01" y="2815.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::ColumnReaderImplBase&lt;parquet::PhysicalType&lt; (1 switches, 0.04%)</title><rect x="13.3" y="3093" width="0.7" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="16.34" y="3103.5" ></text>
+</g>
+<g >
+<title>__GI___libc_read (10 switches, 0.38%)</title><rect x="1783.3" y="3717" width="6.7" height="15.0" fill="rgb(123,123,229)" rx="2" ry="2" />
+<text  x="1786.31" y="3727.5" ></text>
+</g>
+<g >
+<title>x64_sys_call (1 switches, 0.04%)</title><rect x="14.7" y="2021" width="0.6" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="17.68" y="2031.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="1120.7" y="3157" width="0.6" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1123.66" y="3167.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;  (159 switches, 5.97%)</title><rect x="997.0" y="3397" width="106.3" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="999.96" y="3407.5" >arrow::intern..</text>
+</g>
+<g >
+<title>__gnu_cxx::__exchange_and_add_dispatch (1 switches, 0.04%)</title><rect x="14.7" y="2117" width="0.6" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="17.68" y="2127.5" ></text>
+</g>
+<g >
+<title>read (10 switches, 0.38%)</title><rect x="1783.3" y="3733" width="6.7" height="15.0" fill="rgb(136,136,241)" rx="2" ry="2" />
+<text  x="1786.31" y="3743.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::internal::Empty&gt;::WrapStatusyOnComplete::Callback&lt;arrow::internal::Executor::DoTransfer&lt;arrow::internal::Empty, arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Status&gt; (4 switches, 0.15%)</title><rect x="13.3" y="3621" width="2.7" height="15.0" fill="rgb(129,129,235)" rx="2" ry="2" />
+<text  x="16.34" y="3631.5" ></text>
+</g>
+<g >
+<title>schedule (1 switches, 0.04%)</title><rect x="1103.3" y="2885" width="0.6" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1106.28" y="2895.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;::Wait (1,017 switches, 38.20%)</title><rect x="1103.3" y="3445" width="680.0" height="15.0" fill="rgb(139,139,244)" rx="2" ry="2" />
+<text  x="1106.28" y="3455.5" >arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;::Wait</text>
+</g>
+<g >
+<title>x64_sys_call (10 switches, 0.38%)</title><rect x="1783.3" y="3669" width="6.7" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="1786.31" y="3679.5" ></text>
+</g>
+<g >
+<title>void arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::AddCallback&lt;arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, false, false&gt;, arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::WrapResultOnComplete::Callback&lt;arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;, false, false&gt; &gt; &gt; (1 switches, 0.04%)</title><rect x="14.0" y="1125" width="0.7" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="17.01" y="1135.5" ></text>
+</g>
+<g >
+<title>do_futex (1,467 switches, 55.11%)</title><rect x="16.0" y="3621" width="981.0" height="15.0" fill="rgb(128,128,234)" rx="2" ry="2" />
+<text  x="19.02" y="3631.5" >do_futex</text>
+</g>
+<g >
+<title>arrow::Status::Status (17 switches, 0.64%)</title><rect x="1106.6" y="3061" width="11.4" height="15.0" fill="rgb(85,85,194)" rx="2" ry="2" />
+<text  x="1109.62" y="3071.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::internal::SerialExecutor::State,  (159 switches, 5.97%)</title><rect x="997.0" y="3269" width="106.3" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="999.96" y="3279.5" >std::__shared..</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (17 switches, 0.64%)</title><rect x="1106.6" y="3093" width="11.4" height="15.0" fill="rgb(132,132,238)" rx="2" ry="2" />
+<text  x="1109.62" y="3103.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::~Result (1 switches, 0.04%)</title><rect x="14.0" y="1797" width="0.7" height="15.0" fill="rgb(88,88,197)" rx="2" ry="2" />
+<text  x="17.01" y="1807.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::Page&gt;::operator= (22 switches, 0.83%)</title><rect x="1103.3" y="3189" width="14.7" height="15.0" fill="rgb(136,136,241)" rx="2" ry="2" />
+<text  x="1106.28" y="3199.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::operator= (5 switches, 0.19%)</title><rect x="1103.3" y="3125" width="3.3" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="1106.28" y="3135.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::dataset::EnumeratedRecordBatch&gt;::MarkFinished (1 switches, 0.04%)</title><rect x="14.0" y="853" width="0.7" height="15.0" fill="rgb(90,90,199)" rx="2" ry="2" />
+<text  x="17.01" y="863.5" ></text>
+</g>
+<g >
+<title>__x64_sys_futex (1 switches, 0.04%)</title><rect x="15.3" y="2261" width="0.7" height="15.0" fill="rgb(121,121,228)" rx="2" ry="2" />
+<text  x="18.35" y="2271.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::Enumerated&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; &gt;::Destroy (1 switches, 0.04%)</title><rect x="14.0" y="2005" width="0.7" height="15.0" fill="rgb(115,115,222)" rx="2" ry="2" />
+<text  x="17.01" y="2015.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (5 switches, 0.19%)</title><rect x="10.0" y="3877" width="3.3" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="13.00" y="3887.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1333" width="0.7" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="1343.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::Table&gt; &gt;  (159 switches, 5.97%)</title><rect x="997.0" y="3381" width="106.3" height="15.0" fill="rgb(102,102,210)" rx="2" ry="2" />
+<text  x="999.96" y="3391.5" >std::unique_p..</text>
+</g>
+<g >
+<title>arrow::FutureImpl::AddCallback (3 switches, 0.11%)</title><rect x="14.0" y="3317" width="2.0" height="15.0" fill="rgb(102,102,210)" rx="2" ry="2" />
+<text  x="17.01" y="3327.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="2149" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="17.01" y="2159.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 switches, 0.04%)</title><rect x="14.0" y="1541" width="0.7" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="1551.5" ></text>
+</g>
+<g >
+<title>parquet::internal::(anonymous namespace)::TypedRecordReader&lt;parquet::PhysicalType&lt; (27 switches, 1.01%)</title><rect x="1103.3" y="3237" width="18.0" height="15.0" fill="rgb(121,121,227)" rx="2" ry="2" />
+<text  x="1106.28" y="3247.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (1 switches, 0.04%)</title><rect x="13.3" y="2997" width="0.7" height="15.0" fill="rgb(130,130,236)" rx="2" ry="2" />
+<text  x="16.34" y="3007.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (3 switches, 0.11%)</title><rect x="14.0" y="2725" width="2.0" height="15.0" fill="rgb(134,134,239)" rx="2" ry="2" />
+<text  x="17.01" y="2735.5" ></text>
+</g>
+<g >
+<title>sysvec_apic_timer_interrupt (4 switches, 0.15%)</title><rect x="1103.9" y="2949" width="2.7" height="15.0" fill="rgb(98,98,206)" rx="2" ry="2" />
+<text  x="1106.94" y="2959.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (3 switches, 0.11%)</title><rect x="14.0" y="2997" width="2.0" height="15.0" fill="rgb(89,89,198)" rx="2" ry="2" />
+<text  x="17.01" y="3007.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedRowGroup::GetColumnPageReader (990 switches, 37.19%)</title><rect x="1121.3" y="3061" width="662.0" height="15.0" fill="rgb(83,83,193)" rx="2" ry="2" />
+<text  x="1124.33" y="3071.5" >parquet::SerializedRowGroup::GetColumnPageReader</text>
+</g>
+<g >
+<title>make_unique&lt;parquet::arrow::(anonymous namespace)::LeafReader, const std::shared_ptr&lt;parquet::arrow::ReaderContext&gt;&amp;, const std::shared_ptr&lt;arrow::Field&gt;&amp;, std::unique_ptr&lt;parquet::arrow::FileColumnIterator, std::default_delete&lt;parquet::arrow::FileColumnIterator&gt; &gt;, const parquet::internal::LevelInfo&amp;&gt; (990 switches, 37.19%)</title><rect x="1121.3" y="3237" width="662.0" height="15.0" fill="rgb(80,80,190)" rx="2" ry="2" />
+<text  x="1124.33" y="3247.5" >make_unique&lt;parquet::arrow::(anonymous namespace)::LeafReader, const std::shared_ptr&lt;parque..</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 switches, 0.04%)</title><rect x="14.0" y="1477" width="0.7" height="15.0" fill="rgb(95,95,204)" rx="2" ry="2" />
+<text  x="17.01" y="1487.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (1 switches, 0.04%)</title><rect x="1118.0" y="3173" width="0.7" height="15.0" fill="rgb(101,101,210)" rx="2" ry="2" />
+<text  x="1120.99" y="3183.5" ></text>
+</g>
+<g >
+<title>irqentry_exit (1 switches, 0.04%)</title><rect x="1118.0" y="3125" width="0.7" height="15.0" fill="rgb(97,97,205)" rx="2" ry="2" />
+<text  x="1120.99" y="3135.5" ></text>
+</g>
+<g >
+<title>std::_Function_handler&lt;arrow::Future&lt;std::optional&lt;arrow::compute::ExecBatch&gt; &gt;  (1 switches, 0.04%)</title><rect x="14.0" y="693" width="0.7" height="15.0" fill="rgb(97,97,206)" rx="2" ry="2" />
+<text  x="17.01" y="703.5" ></text>
+</g>
+<g >
+<title>perf_trace_sched_switch (1 switches, 0.04%)</title><rect x="1118.0" y="3077" width="0.7" height="15.0" fill="rgb(126,126,232)" rx="2" ry="2" />
+<text  x="1120.99" y="3087.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt; (1 switches, 0.04%)</title><rect x="14.0" y="2085" width="0.7" height="15.0" fill="rgb(91,91,200)" rx="2" ry="2" />
+<text  x="17.01" y="2095.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FirstTimeBitmapWriter::AppendWord (1 switches, 0.04%)</title><rect x="1118.7" y="3141" width="0.6" height="15.0" fill="rgb(99,99,207)" rx="2" ry="2" />
+<text  x="1121.66" y="3151.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::FutureImpl,  (1,017 switches, 38.20%)</title><rect x="1103.3" y="3397" width="680.0" height="15.0" fill="rgb(109,109,217)" rx="2" ry="2" />
+<text  x="1106.28" y="3407.5" >std::__shared_ptr_access&lt;arrow::FutureImpl, </text>
+</g>
+</g>
+</svg>

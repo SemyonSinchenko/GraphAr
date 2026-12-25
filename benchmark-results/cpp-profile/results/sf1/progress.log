@@ -1,0 +1,144 @@
+== 17:26:12 generate reference sf1
+== 17:26:16 check
+== 17:26:16 write_vertices throughput stock #1
+== 17:26:16 write_vertices throughput stock #2
+== 17:26:16 write_vertices throughput stock #3
+== 17:26:16 write_vertices throughput prof #1
+== 17:26:16 write_vertices throughput prof #2
+== 17:26:16 write_vertices throughput prof #3
+== 17:26:16 write_vertices perf stat (N=10)
+== 17:26:25 write_vertices perf record (N=10)
+== 17:27:57 check
+== 17:27:58 write_vertices throughput stock #1
+== 17:28:14 write_vertices throughput stock #2
+== 17:28:30 write_vertices throughput stock #3
+== 17:28:46 write_vertices throughput prof #1
+== 17:29:03 write_vertices throughput prof #2
+== 17:29:20 write_vertices throughput prof #3
+== 17:29:37 write_edges throughput stock #1
+== 17:29:53 write_edges throughput stock #2
+== 17:30:08 write_edges throughput stock #3
+== 17:30:24 write_edges throughput prof #1
+== 17:30:40 write_edges throughput prof #2
+== 17:30:56 write_edges throughput prof #3
+== 17:31:12 read_edges throughput stock #1
+== 17:31:26 read_edges throughput stock #2
+== 17:31:39 read_edges throughput stock #3
+== 17:31:52 read_edges throughput prof #1
+== 17:32:06 read_edges throughput prof #2
+== 17:32:19 read_edges throughput prof #3
+== 17:32:32 csr throughput stock #1
+== 17:32:47 csr throughput stock #2
+== 17:33:01 csr throughput stock #3
+== 17:33:15 csr throughput prof #1
+== 17:33:29 csr throughput prof #2
+== 17:33:44 csr throughput prof #3
+== 17:33:58 neighbors throughput stock #1
+== 17:34:11 neighbors throughput stock #2
+== 17:34:24 neighbors throughput stock #3
+== 17:34:37 neighbors throughput prof #1
+== 17:34:51 neighbors throughput prof #2
+== 17:35:05 neighbors throughput prof #3
+== 17:35:18 count throughput stock #1
+== 17:35:31 count throughput stock #2
+== 17:35:44 count throughput stock #3
+== 17:35:58 count throughput prof #1
+== 17:36:11 count throughput prof #2
+== 17:36:24 count throughput prof #3
+== 17:36:37 DONE
+== 17:36:37 check
+== 17:36:38 write_vertices perf stat (N=10)
+== 17:36:47 write_vertices perf record (N=10)
+== 17:37:21 write_vertices page faults (N=10)
+== 17:37:27 write_vertices off-cpu (N=10)
+== 17:37:33 write_vertices heaptrack (N=2)
+== 17:37:57 write_vertices memcpy bpftrace (N=2)
+== 17:39:24 write_vertices strace (N=2)
+== 17:39:28 write_vertices rss (N=10)
+== 17:39:37 write_edges perf stat (N=3)
+== 17:40:09 write_edges perf record (N=3)
+== 17:41:10 write_edges page faults (N=3)
+== 17:41:39 write_edges off-cpu (N=3)
+== 17:41:58 write_edges heaptrack (N=2)
+== 17:42:53 write_edges memcpy bpftrace (N=2)
+== 17:44:52 write_edges strace (N=2)
+== 17:45:23 write_edges rss (N=3)
+== 17:45:55 read_edges perf stat (N=10)
+== 17:46:04 read_edges perf record (N=10)
+== 17:47:13 read_edges page faults (N=10)
+== 17:47:20 read_edges off-cpu (N=10)
+== 17:47:26 read_edges heaptrack (N=2)
+== 17:47:53 read_edges memcpy bpftrace (N=2)
+== 17:48:22 read_edges strace (N=2)
+== 17:48:27 read_edges rss (N=10)
+== 17:48:37 csr perf stat (N=10)
+== 17:48:43 csr perf record (N=10)
+== 17:49:41 csr page faults (N=10)
+== 17:49:56 csr off-cpu (N=10)
+== 17:50:01 csr heaptrack (N=2)
+== 17:50:26 csr memcpy bpftrace (N=2)
+== 17:50:53 csr strace (N=2)
+== 17:50:56 csr rss (N=10)
+== 17:51:03 neighbors perf stat (N=3)
+== 17:51:12 neighbors perf record (N=3)
+== 17:52:25 neighbors page faults (N=3)
+== 17:52:31 neighbors off-cpu (N=3)
+== 17:52:38 neighbors heaptrack (N=1)
+== 17:53:07 neighbors memcpy bpftrace (N=1)
+== 17:54:08 neighbors strace (N=1)
+== 17:54:15 neighbors rss (N=3)
+== 17:54:25 count perf stat (N=300)
+== 17:54:27 count perf record (N=300)
+== 17:54:55 count page faults (N=300)
+== 17:55:04 count off-cpu (N=300)
+== 17:55:14 count heaptrack (N=20)
+== 17:55:18 count memcpy bpftrace (N=20)
+== 17:55:29 count strace (N=20)
+== 17:55:34 count rss (N=300)
+== 17:55:37 DONE
+== 18:16:21 check
+== 18:16:21 write_vertices memcpy bpftrace (N=2)
+== 18:17:50 write_edges memcpy bpftrace (N=2)
+== 18:19:53 DONE
+== 18:20:00 check
+== 18:20:01 neighbors_api throughput stock #1
+== 18:20:14 neighbors_api throughput stock #2
+== 18:20:27 neighbors_api throughput stock #3
+== 18:20:40 neighbors_api throughput prof #1
+== 18:20:53 neighbors_api throughput prof #2
+== 18:21:07 neighbors_api throughput prof #3
+== 18:21:20 neighbors_api perf stat (N=10)
+== 18:21:34 neighbors_api perf record (N=10)
+== 18:22:31 neighbors_api page faults (N=10)
+== 18:22:40 neighbors_api off-cpu (N=10)
+== 18:22:50 neighbors_api heaptrack (N=2)
+== 18:23:16 neighbors_api memcpy bpftrace (N=2)
+== 18:23:43 neighbors_api strace (N=2)
+== 18:23:48 neighbors_api rss (N=10)
+== 18:24:03 DONE
+== 18:24:12 check
+== 18:24:13 read_edges memcpy bpftrace (N=2)
+== 18:24:46 csr memcpy bpftrace (N=2)
+== 18:25:16 neighbors memcpy bpftrace (N=1)
+== 18:26:20 count memcpy bpftrace (N=20)
+== 18:26:35 DONE
+== 18:26:38 check
+== 18:26:39 read_vertices throughput stock #1
+== 18:26:52 read_vertices throughput stock #2
+== 18:27:05 read_vertices throughput stock #3
+== 18:27:18 read_vertices throughput prof #1
+== 18:27:31 read_vertices throughput prof #2
+== 18:27:44 read_vertices throughput prof #3
+== 18:27:58 read_vertices perf stat (N=10)
+== 18:28:00 read_vertices perf record (N=10)
+== 18:28:24 read_vertices page faults (N=10)
+== 18:28:27 read_vertices off-cpu (N=10)
+== 18:28:30 read_vertices heaptrack (N=2)
+== 18:28:50 read_vertices memcpy bpftrace (N=2)
+== 18:29:43 read_vertices strace (N=2)
+== 18:29:44 read_vertices rss (N=10)
+== 18:29:47 DONE
+== 18:29:54 check
+== 18:29:55 write_vertices memcpy bpftrace (N=2)
+== 18:31:27 write_edges memcpy bpftrace (N=2)
+== 18:33:35 DONE

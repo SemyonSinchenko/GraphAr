@@ -1,0 +1,14 @@
+startup,1798220377408
+mark,start,2059.562688,rss_kb,308908,hwm_kb,555912
+mark,stop,2063.110161,rss_kb,333060,hwm_kb,569360
+arrow_pool,mimalloc,bytes_allocated,2723027916,allocations,7487,max_memory,50148736
+mark,start,2063.481270,rss_kb,333068,hwm_kb,569360
+mark,stop,2067.039385,rss_kb,416896,hwm_kb,591764
+arrow_pool,mimalloc,bytes_allocated,2723027916,allocations,7487,max_memory,50148736
+mark,start,2067.410529,rss_kb,416896,hwm_kb,591764
+mark,stop,2070.930848,rss_kb,478832,hwm_kb,592276
+arrow_pool,mimalloc,bytes_allocated,2723027916,allocations,7487,max_memory,50148736
+run,0,3547369,10000000,1
+run,0,3558014,10000000,1
+run,0,3520227,10000000,1
+peak_kb,592276

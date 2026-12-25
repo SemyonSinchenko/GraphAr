@@ -1,0 +1,29 @@
+# harness/pqmeta.py /data/sf1/reference/  (files written by the C++ library with its default options + ZSTD)
+== edge/person_knows_person/ordered_by_source/adj_list/part0/chunk0 rows 524288 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 417
+required group field_id=-1 schema {
+  optional int64 field_id=-1 _graphArSrcIndex;
+  optional int64 field_id=-1 _graphArDstIndex;
+}
+   _graphArSrcIndex ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 199797 uncomp 894998 dict_page True
+   _graphArDstIndex ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 1993319 uncomp 4311397 dict_page True
+== edge/person_knows_person/ordered_by_source/since/part0/chunk0 rows 524288 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 230
+required group field_id=-1 schema {
+  optional int64 field_id=-1 since;
+}
+   since ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 2013745 uncomp 4473242 dict_page True
+== edge/person_knows_person/ordered_by_source/offset/chunk0 rows 65537 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 234
+required group field_id=-1 schema {
+  optional int64 field_id=-1 _graphArOffset;
+}
+   _graphArOffset ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 202993 uncomp 652863 dict_page True
+== vertex/person/properties/chunk0 rows 65536 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 624
+required group field_id=-1 schema {
+  required int64 field_id=-1 _graphArVertexIndex;
+  optional int64 field_id=-1 id;
+  optional int32 field_id=-1 age;
+  optional binary field_id=-1 name (String);
+}
+   _graphArVertexIndex ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 198444 uncomp 655535 dict_page True
+   id ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 198453 uncomp 655543 dict_page True
+   age ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 57712 uncomp 57924 dict_page True
+   name ZSTD ('PLAIN', 'RLE', 'RLE_DICTIONARY') comp 151003 uncomp 1168721 dict_page True

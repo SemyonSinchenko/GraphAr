@@ -1,0 +1,400 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 28K of event 'cpu/cycles/P'
+# Event count (approx.): 33205836800
+#
+# Overhead  Command  Shared Object                 Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  .......  ............................  ...............................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    29.06%  bench    libarrow_compute.so.2200.0.0  [.] unsigned long* std::__move_merge<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          
+            |--25.49%--unsigned long* std::__move_merge<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          |          
+            |           --25.46%--void std::__merge_sort_loop<unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |                     void std::__merge_sort_with_buffer<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |                     void std::__stable_sort_adaptive<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |                     __stable_sort<long unsigned int*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > > (inlined)
+            |                     stable_sort<long unsigned int*, arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > (inlined)
+            |                     arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)
+            |                     |          
+            |                     |--24.14%--arrow::Status::Status() (inlined)
+            |                     |          arrow::Result<arrow::compute::internal::GenericNullPartitionResult<unsigned long> >::Result(arrow::compute::internal::GenericNullPartitionResult<unsigned long>&&) (inlined)
+            |                     |          arrow::compute::internal::(anonymous namespace)::RadixRecordBatchSorter::Sort(long)
+            |                     |          arrow::compute::internal::(anonymous namespace)::TableSorter::SortInternal()
+            |                     |          arrow::Status::Status(arrow::Status&&) (inlined)
+            |                     |          arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::SortIndices(arrow::Table const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*) const [clone .isra.0]
+            |                     |          arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::ExecuteImpl(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                     |          arrow::compute::MetaFunction::Execute(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                     |          std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     |          std::__shared_ptr<arrow::compute::Function const, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     |          std::shared_ptr<arrow::compute::Function const>::~shared_ptr() (inlined)
+            |                     |          arrow::compute::CallFunction(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*)
+            |                     |          std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const (inlined)
+            |                     |          std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_is_local() const (inlined)
+            |                     |          std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() (inlined)
+            |                     |          std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     |          arrow::compute::SortIndices(arrow::Datum const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*)
+            |                     |          std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::_M_reset() (inlined)
+            |                     |          std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_storage() (inlined)
+            |                     |          std::__detail::__variant::_Copy_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_ctor_base() (inlined)
+            |                     |          std::__detail::__variant::_Move_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_ctor_base() (inlined)
+            |                     |          std::__detail::__variant::_Copy_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_assign_base() (inlined)
+            |                     |          std::__detail::__variant::_Move_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_assign_base() (inlined)
+            |                     |          std::__detail::__variant::_Variant_base<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_base() (inlined)
+            |                     |          std::variant<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~variant() (inlined)
+            |                     |          arrow::Datum::~Datum() (inlined)
+            |                     |          graphar::EdgeChunkWriter::sortTable(std::shared_ptr<arrow::Table> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+            |                     |          std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     |          graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                     |          operator() (inlined)
+            |                     |          __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     |          __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     |          std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                     |          std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                     |          std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                     |          measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                     |          operator() (inlined)
+            |                     |          __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                     |          __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                     |          _M_invoke<0> (inlined)
+            |                     |          operator() (inlined)
+            |                     |          std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#6}> > >::_M_run()
+            |                     |          0x785c734ecdb4
+            |                     |          start_thread
+            |                     |          clone3
+            |                     |          
+            |                      --1.32%--SortNextColumn (inlined)
+            |                                SortNextColumn (inlined)
+            |                                operator() (inlined)
+            |                                VisitConstantRanges<arrow::NumericArray<arrow::Int64Type>, arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t*, uint64_t*)> > (inlined)
+            |                                arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)
+            |                                arrow::Status::Status() (inlined)
+            |                                arrow::Result<arrow::compute::internal::GenericNullPartitionResult<unsigned long> >::Result(arrow::compute::internal::GenericNullPartitionResult<unsigned long>&&) (inlined)
+            |                                arrow::compute::internal::(anonymous namespace)::RadixRecordBatchSorter::Sort(long)
+            |                                arrow::compute::internal::(anonymous namespace)::TableSorter::SortInternal()
+            |                                arrow::Status::Status(arrow::Status&&) (inlined)
+            |                                arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::SortIndices(arrow::Table const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*) const [clone .isra.0]
+            |                                arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::ExecuteImpl(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                                arrow::compute::MetaFunction::Execute(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                                std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                                std::__shared_ptr<arrow::compute::Function const, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                                std::shared_ptr<arrow::compute::Function const>::~shared_ptr() (inlined)
+            |                                arrow::compute::CallFunction(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const (inlined)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_is_local() const (inlined)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() (inlined)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                                arrow::compute::SortIndices(arrow::Datum const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*)
+            |                                std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::_M_reset() (inlined)
+            |                                std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_storage() (inlined)
+            |                                std::__detail::__variant::_Copy_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_ctor_base() (inlined)
+            |                                std::__detail::__variant::_Move_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_ctor_base() (inlined)
+            |                                std::__detail::__variant::_Copy_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_assign_base() (inlined)
+            |                                std::__detail::__variant::_Move_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_assign_base() (inlined)
+            |                                std::__detail::__variant::_Variant_base<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_base() (inlined)
+            |                                std::variant<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~variant() (inlined)
+            |                                arrow::Datum::~Datum() (inlined)
+            |                                graphar::EdgeChunkWriter::sortTable(std::shared_ptr<arrow::Table> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                                graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                                Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                                operator() (inlined)
+            |                                __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                                __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                                std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                                std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                                std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                                measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                                operator() (inlined)
+            |                                __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                                __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                                _M_invoke<0> (inlined)
+            |                                operator() (inlined)
+            |                                std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#6}> > >::_M_run()
+            |                                0x785c734ecdb4
+            |                                start_thread
+            |                                clone3
+            |          
+            |--2.26%--operator() (inlined)
+            |          operator()<long unsigned int*, long unsigned int*> (inlined)
+            |          unsigned long* std::__move_merge<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          void std::__merge_sort_loop<unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          void std::__merge_sort_with_buffer<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          void std::__stable_sort_adaptive<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          __stable_sort<long unsigned int*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > > (inlined)
+            |          stable_sort<long unsigned int*, arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > (inlined)
+            |          arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)
+            |          |          
+            |           --2.15%--arrow::Status::Status() (inlined)
+            |                     arrow::Result<arrow::compute::internal::GenericNullPartitionResult<unsigned long> >::Result(arrow::compute::internal::GenericNullPartitionResult<unsigned long>&&) (inlined)
+            |                     arrow::compute::internal::(anonymous namespace)::RadixRecordBatchSorter::Sort(long)
+            |                     arrow::compute::internal::(anonymous namespace)::TableSorter::SortInternal()
+            |                     arrow::Status::Status(arrow::Status&&) (inlined)
+            |                     arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::SortIndices(arrow::Table const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*) const [clone .isra.0]
+            |                     arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::ExecuteImpl(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                     arrow::compute::MetaFunction::Execute(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                     std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     std::__shared_ptr<arrow::compute::Function const, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     std::shared_ptr<arrow::compute::Function const>::~shared_ptr() (inlined)
+            |                     arrow::compute::CallFunction(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const (inlined)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_is_local() const (inlined)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() (inlined)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     arrow::compute::SortIndices(arrow::Datum const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*)
+            |                     std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::_M_reset() (inlined)
+            |                     std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_storage() (inlined)
+            |                     std::__detail::__variant::_Copy_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_ctor_base() (inlined)
+            |                     std::__detail::__variant::_Move_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_ctor_base() (inlined)
+            |                     std::__detail::__variant::_Copy_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_assign_base() (inlined)
+            |                     std::__detail::__variant::_Move_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_assign_base() (inlined)
+            |                     std::__detail::__variant::_Variant_base<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_base() (inlined)
+            |                     std::variant<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~variant() (inlined)
+            |                     arrow::Datum::~Datum() (inlined)
+            |                     graphar::EdgeChunkWriter::sortTable(std::shared_ptr<arrow::Table> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                     operator() (inlined)
+            |                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                     operator() (inlined)
+            |                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                     _M_invoke<0> (inlined)
+            |                     operator() (inlined)
+            |                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#6}> > >::_M_run()
+            |                     0x785c734ecdb4
+            |                     start_thread
+            |                     clone3
+            |          
+            |--0.84%--operator()<long unsigned int*, long unsigned int*> (inlined)
+            |          unsigned long* std::__move_merge<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          void std::__merge_sort_loop<unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          void std::__merge_sort_with_buffer<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          void std::__stable_sort_adaptive<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+            |          __stable_sort<long unsigned int*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > > (inlined)
+            |          stable_sort<long unsigned int*, arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > (inlined)
+            |          arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)
+            |          |          
+            |           --0.76%--arrow::Status::Status() (inlined)
+            |                     arrow::Result<arrow::compute::internal::GenericNullPartitionResult<unsigned long> >::Result(arrow::compute::internal::GenericNullPartitionResult<unsigned long>&&) (inlined)
+            |                     arrow::compute::internal::(anonymous namespace)::RadixRecordBatchSorter::Sort(long)
+            |                     arrow::compute::internal::(anonymous namespace)::TableSorter::SortInternal()
+            |                     arrow::Status::Status(arrow::Status&&) (inlined)
+            |                     arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::SortIndices(arrow::Table const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*) const [clone .isra.0]
+            |                     arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::ExecuteImpl(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                     arrow::compute::MetaFunction::Execute(std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const
+            |                     std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     std::__shared_ptr<arrow::compute::Function const, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     std::shared_ptr<arrow::compute::Function const>::~shared_ptr() (inlined)
+            |                     arrow::compute::CallFunction(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::vector<arrow::Datum, std::allocator<arrow::Datum> > const&, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const (inlined)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_is_local() const (inlined)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_dispose() (inlined)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     arrow::compute::SortIndices(arrow::Datum const&, arrow::compute::SortOptions const&, arrow::compute::ExecContext*)
+            |                     std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::_M_reset() (inlined)
+            |                     std::__detail::__variant::_Variant_storage<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_storage() (inlined)
+            |                     std::__detail::__variant::_Copy_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_ctor_base() (inlined)
+            |                     std::__detail::__variant::_Move_ctor_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_ctor_base() (inlined)
+            |                     std::__detail::__variant::_Copy_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Copy_assign_base() (inlined)
+            |                     std::__detail::__variant::_Move_assign_base<false, arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Move_assign_base() (inlined)
+            |                     std::__detail::__variant::_Variant_base<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~_Variant_base() (inlined)
+            |                     std::variant<arrow::Datum::Empty, std::shared_ptr<arrow::Scalar>, std::shared_ptr<arrow::ArrayData>, std::shared_ptr<arrow::ChunkedArray>, std::shared_ptr<arrow::RecordBatch>, std::shared_ptr<arrow::Table> >::~variant() (inlined)
+            |                     arrow::Datum::~Datum() (inlined)
+            |                     graphar::EdgeChunkWriter::sortTable(std::shared_ptr<arrow::Table> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                     operator() (inlined)
+            |                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                     operator() (inlined)
+            |                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                     _M_invoke<0> (inlined)
+            |                     operator() (inlined)
+            |                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#6}> > >::_M_run()
+            |                     0x785c734ecdb4
+            |                     start_thread
+            |                     clone3
+            |          
+             --0.33%--unsigned long* std::__copy_move<true, true, std::random_access_iterator_tag>::__copy_m<unsigned long, unsigned long>(unsigned long*, unsigned long*, unsigned long*) (inlined)
+                       unsigned long* std::__copy_move_a2<true, unsigned long*, unsigned long*>(unsigned long*, unsigned long*, unsigned long*) (inlined)
+                       unsigned long* std::__copy_move_a1<true, unsigned long*, unsigned long*>(unsigned long*, unsigned long*, unsigned long*) (inlined)
+                       unsigned long* std::__copy_move_a<true, unsigned long*, unsigned long*>(unsigned long*, unsigned long*, unsigned long*) (inlined)
+                       unsigned long* std::move<unsigned long*, unsigned long*>(unsigned long*, unsigned long*, unsigned long*) (inlined)
+                       unsigned long* std::__move_merge<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+                       void std::__merge_sort_loop<unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+                       void std::__merge_sort_with_buffer<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+                       void std::__stable_sort_adaptive<unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}> >(unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}>)
+                       __stable_sort<long unsigned int*, __gnu_cxx::__ops::_Iter_comp_iter<arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > > (inlined)
+                       stable_sort<long unsigned int*, arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(uint64_t*, uint64_t*, int64_t)::<lambda(uint64_t, uint64_t)> > (inlined)
+                       arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter<arrow::Int64Type>::SortRange(unsigned long*, unsigned long*, long)
+     8.10%  bench    libparquet.so.2200.0.0        [.] arrow::Status arrow::internal::ScalarMemoTable<long, arrow::internal::HashTable>::GetOrInsert<long const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#1}&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#2}&>(long const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#1}&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#2}&, int*) [clone .constprop.0] [clone .isra.0]
+            |          
+            |--5.35%--CompareEntry<(arrow::internal::HashTable<arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::Payload>::CompareKind)0, arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::GetOrInsert<long int const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&>(long int const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, int32_t*)::<lambda(const arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::Payload*)>&> (inlined)
+            |          Lookup<(arrow::internal::HashTable<arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::Payload>::CompareKind)0, arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::GetOrInsert<long int const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&>(long int const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, int32_t*)::<lambda(const arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::Payload*)>&> (inlined)
+            |          Lookup<arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::GetOrInsert<long int const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&>(long int const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(const T&)::<lambda(int32_t)>&, int32_t*)::<lambda(const arrow::internal::ScalarMemoTable<long int, arrow::internal::HashTable>::Payload*)>&> (inlined)
+            |          arrow::Status arrow::internal::ScalarMemoTable<long, arrow::internal::HashTable>::GetOrInsert<long const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#1}&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#2}&>(long const&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#1}&, parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const&)::{lambda(int)#2}&, int*) [clone .constprop.0] [clone .isra.0]
+            |          virtual thunk to parquet::(anonymous namespace)::DictEncoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::Put(long const*, int)
+            |          std::__shared_ptr<parquet::TypedStatistics<parquet::PhysicalType<(parquet::Type::type)2> >, (__gnu_cxx::_Lock_policy)2>::operator bool() const (inlined)
+            |          bool std::operator!=<parquet::TypedStatistics<parquet::PhysicalType<(parquet::Type::type)2> > >(std::shared_ptr<parquet::TypedStatistics<parquet::PhysicalType<(parquet::Type::type)2> > > const&, decltype(nullptr)) (inlined)
+            |          parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteValues(long const*, long, long) (inlined)
+            |          parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}::operator()(long, long, bool) const
+            |          |          
+            |           --5.33%--void parquet::DoInBatches<parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&>(long, long, parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&) (inlined)
+            |                     void parquet::DoInBatches<parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&>(short const*, short const*, long, long, parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&, bool) (inlined)
+            |                     parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteBatchInternal(long, short const*, short const*, long const*)
+            |                     arrow::Status::Status() (inlined)
+            |                     arrow::Status::OK() (inlined)
+            |                     parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteArrowZeroCopy(short const*, short const*, long, arrow::Array const&, parquet::ArrowWriteContext*, bool) [clone .isra.0]
+            |                     parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteArrowDense(short const*, short const*, long, arrow::Array const&, parquet::ArrowWriteContext*, bool)
+            |                     parquet::TypedColumnWriterImpl<parquet::PhysicalType<(parquet::Type::type)2> >::WriteArrow(short const*, short const*, long, arrow::Array const&, parquet::ArrowWriteContext*, bool)
+            |                     std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     std::__shared_ptr<arrow::Array, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     std::shared_ptr<arrow::Array>::~shared_ptr() (inlined)
+            |                     operator() (inlined)
+            |                     __invoke_impl<arrow::Status, parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)::<lambda(const parquet::arrow::MultipathLevelBuilderResult&)>&, const parquet::arrow::MultipathLevelBuilderResult&> (inlined)
+            |                     __invoke_r<arrow::Status, parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)::<lambda(const parquet::arrow::MultipathLevelBuilderResult&)>&, const parquet::arrow::MultipathLevelBuilderResult&> (inlined)
+            |                     std::_Function_handler<arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&), parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)::{lambda(parquet::arrow::MultipathLevelBuilderResult const&)#1}>::_M_invoke(std::_Any_data const&, parquet::arrow::MultipathLevelBuilderResult const&)
+            |                     std::function<arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&)>::operator()(parquet::arrow::MultipathLevelBuilderResult const&) const (inlined)
+            |                     parquet::arrow::(anonymous namespace)::WritePath(parquet::arrow::ElementRange, parquet::arrow::(anonymous namespace)::PathInfo*, parquet::ArrowWriteContext*, std::function<arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&)>)
+            |                     std::_Function_base::~_Function_base() (inlined)
+            |                     std::function<arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&)>::~function() (inlined)
+            |                     parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, std::function<arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&)>)
+            |                     std::_Function_base::~_Function_base() (inlined)
+            |                     std::function<arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&)>::~function() (inlined)
+            |                     parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)
+            |                     std::vector<std::unique_ptr<parquet::arrow::MultipathLevelBuilder, std::default_delete<parquet::arrow::MultipathLevelBuilder> >, std::allocator<std::unique_ptr<parquet::arrow::MultipathLevelBuilder, std::default_delete<parquet::arrow::MultipathLevelBuilder> > > >::~vector() (inlined)
+            |                     ~ArrowColumnWriterV2 (inlined)
+            |                     operator() (inlined)
+            |                     ~unique_ptr (inlined)
+            |                     parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr<arrow::ChunkedArray> const&, long, long)
+            |                     std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     std::__shared_ptr<arrow::ChunkedArray, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     std::shared_ptr<arrow::ChunkedArray>::~shared_ptr() (inlined)
+            |                     parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&, long)::{lambda(long, long)#1}::operator()(long, long) const
+            |                     arrow::Status arrow::Status::OrElse<parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&, long)::{lambda(auto:1&&)#2}>(parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&, long)::{lambda(auto:1&&)#2}&&) (inlined)
+            |                     parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&, long)
+            |                     arrow::Status::Status(arrow::Status&&) (inlined)
+            |                     parquet::arrow::WriteTable(arrow::Table const&, arrow::MemoryPool*, std::shared_ptr<arrow::io::OutputStream>, long, std::shared_ptr<parquet::WriterProperties>, std::shared_ptr<parquet::ArrowWriterProperties>)
+            |                     std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     std::__shared_ptr<arrow::io::OutputStream, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     std::shared_ptr<arrow::io::OutputStream>::~shared_ptr() (inlined)
+            |                     graphar::FileSystem::WriteTableToFile(std::shared_ptr<arrow::Table> const&, graphar::FileType, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::WriterOptions> const&) const
+            |                     std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+            |                     |          
+            |                     |--2.98%--graphar::EdgeChunkWriter::WriteAdjListChunk(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >::_Tuple_impl(std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >::tuple(std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >::__uniq_ptr_impl(std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>::__uniq_ptr_data(std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>&&) (inlined)
+            |                     |          std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >::unique_ptr(std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          graphar::Status::Status(graphar::Status&&) (inlined)
+            |                     |          graphar::internal::GenericToStatus(graphar::Status&&) (inlined)
+            |                     |          graphar::EdgeChunkWriter::WriteChunk(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >::_Tuple_impl(std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >::tuple(std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >::__uniq_ptr_impl(std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>::__uniq_ptr_data(std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>&&) (inlined)
+            |                     |          std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >::unique_ptr(std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          graphar::Status::Status(graphar::Status&&) (inlined)
+            |                     |          graphar::internal::GenericToStatus(graphar::Status&&) (inlined)
+            |                     |          graphar::EdgeChunkWriter::WriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     |          std::__shared_ptr<arrow::Table, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     |          std::shared_ptr<arrow::Table>::~shared_ptr() (inlined)
+            |                     |          graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                     |          operator() (inlined)
+            |                     |          __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     |          __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     |          std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                     |          std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                     |          std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                     |          measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                     |          operator() (inlined)
+            |                     |          __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                     |          __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                     |          _M_invoke<0> (inlined)
+            |                     |          operator() (inlined)
+            |                     |          std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#6}> > >::_M_run()
+            |                     |          0x785c734ecdb4
+            |                     |          start_thread
+            |                     |          clone3
+            |                     |          
+            |                     |--1.87%--graphar::EdgeChunkWriter::WritePropertyChunk(std::shared_ptr<arrow::Table> const&, std::shared_ptr<graphar::PropertyGroup> const&, long, long, graphar::ValidateLevel) const
+            |                     |          std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >::_Tuple_impl(std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >::tuple(std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >::__uniq_ptr_impl(std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>::__uniq_ptr_data(std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>&&) (inlined)
+            |                     |          std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >::unique_ptr(std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          graphar::Status::Status(graphar::Status&&) (inlined)
+            |                     |          graphar::internal::GenericToStatus(graphar::Status&&) (inlined)
+            |                     |          graphar::EdgeChunkWriter::WritePropertyChunk(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          graphar::EdgeChunkWriter::WriteChunk(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >::_Tuple_impl(std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >::tuple(std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >::__uniq_ptr_impl(std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>::__uniq_ptr_data(std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>&&) (inlined)
+            |                     |          std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >::unique_ptr(std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                     |          graphar::Status::Status(graphar::Status&&) (inlined)
+            |                     |          graphar::internal::GenericToStatus(graphar::Status&&) (inlined)
+            |                     |          graphar::EdgeChunkWriter::WriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+            |                     |          std::__shared_ptr<arrow::Table, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+            |                     |          std::shared_ptr<arrow::Table>::~shared_ptr() (inlined)
+            |                     |          graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                     |          Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                     |          operator() (inlined)
+            |                     |          __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     |          __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                     |          std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                     |          std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                     |          std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                     |          measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                     |          operator() (inlined)
+            |                     |          __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                     |          __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                     |          _M_invoke<0> (inlined)
+            |                     |          operator() (inlined)
+            |                     |          std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#6}> > >::_M_run()
+            |                     |          0x785c734ecdb4
+            |                     |          start_thread
+            |                     |          clone3
+            |                     |          
+            |                      --0.48%--graphar::EdgeChunkWriter::WriteOffsetChunk(std::shared_ptr<arrow::Table> const&, long, graphar::ValidateLevel) const
+            |                                std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >::_Tuple_impl(std::_Tuple_impl<0ul, graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                                std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >::tuple(std::tuple<graphar::Status::State*, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                                std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >::__uniq_ptr_impl(std::__uniq_ptr_impl<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                                std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>::__uniq_ptr_data(std::__uniq_ptr_data<graphar::Status::State, std::default_delete<graphar::Status::State>, true, true>&&) (inlined)
+            |                                std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >::unique_ptr(std::unique_ptr<graphar::Status::State, std::default_delete<graphar::Status::State> >&&) (inlined)
+            |                                graphar::Status::Status(graphar::Status&&) (inlined)
+            |                                graphar::internal::GenericToStatus(graphar::Status&&) (inlined)
+            |                                graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr<arrow::Table> const&, long, long, graphar::ValidateLevel) const
+            |                                Bench::WriteEdges(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<arrow::Table> const&) const
+            |                                operator() (inlined)
+            |                                __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                                __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                                std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                                std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                                std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                                measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                                operator() (inlined)
+            |                                __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                                __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                                _M_invoke<0> (inlined)

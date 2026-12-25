@@ -1,0 +1,44 @@
+== 17:26:25 generate reference sf10
+== 17:27:01 check
+== 17:27:07 write_vertices throughput stock #1
+== 17:27:07 write_vertices throughput prof #1
+== 17:27:07 write_vertices perf stat (N=1)
+== 17:27:26 write_vertices rss (N=1)
+== 17:27:46 write_vertices perf record (N=1)
+== 17:55:37 check
+== 17:55:43 write_vertices throughput stock #1
+== 17:56:02 write_vertices throughput prof #1
+== 17:56:23 write_vertices perf stat (N=1)
+== 17:56:42 write_vertices rss (N=1)
+== 17:57:02 write_vertices perf record (N=1)
+== 17:57:40 write_edges throughput stock #1
+== 17:59:00 write_edges throughput prof #1
+== 18:00:24 write_edges perf stat (N=1)
+== 18:03:08 write_edges rss (N=1)
+== 18:05:51 write_edges perf record (N=1)
+== 18:08:29 read_edges throughput stock #1
+== 18:08:44 read_edges throughput prof #1
+== 18:09:00 read_edges perf stat (N=1)
+== 18:09:16 read_edges rss (N=1)
+== 18:09:36 read_edges perf record (N=1)
+== 18:10:48 csr throughput stock #1
+== 18:11:04 csr throughput prof #1
+== 18:11:20 csr perf stat (N=1)
+== 18:11:33 csr rss (N=1)
+== 18:11:47 csr perf record (N=1)
+== 18:12:46 neighbors throughput stock #1
+== 18:13:00 neighbors throughput prof #1
+== 18:13:15 neighbors perf stat (N=1)
+== 18:13:21 neighbors rss (N=1)
+== 18:13:27 neighbors perf record (N=1)
+== 18:14:11 neighbors_api throughput stock #1
+== 18:14:26 neighbors_api throughput prof #1
+== 18:14:40 neighbors_api perf stat (N=1)
+== 18:14:45 neighbors_api rss (N=1)
+== 18:14:50 neighbors_api perf record (N=1)
+== 18:15:21 count throughput stock #1
+== 18:15:35 count throughput prof #1
+== 18:15:49 count perf stat (N=30)
+== 18:15:54 count rss (N=30)
+== 18:15:58 count perf record (N=30)
+== 18:16:18 DONE

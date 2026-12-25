@@ -1,0 +1,400 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cpu/cycles/P'
+# Event count (approx.): 4319361199
+#
+# Overhead  Command  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                            
+# ........  .......  ....................  ..................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+     5.75%  bench    [kernel.kallsyms]     [k] entry_SYSCALL_64
+            |
+            ---entry_SYSCALL_64
+               |          
+               |--2.06%--__fstat64
+               |          |          
+               |          |--1.11%--arrow::Status::~Status() (inlined)
+               |          |          arrow::Result<arrow::internal::FileDescriptor>::~Result() (inlined)
+               |          |          arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+               |          |          arrow::Status::Status(arrow::Status&&) (inlined)
+               |          |          arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+               |          |          arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+               |          |          0x762ca63adf20
+               |          |          cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+               |          |          |          
+               |          |           --1.00%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+               |          |                     cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+               |          |                     get<long int> (inlined)
+               |          |                     Bench::CountOnce() const (inlined)
+               |          |                     Bench::Count() const (inlined)
+               |          |                     operator() (inlined)
+               |          |                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |          |                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |          |                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+               |          |                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+               |          |                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+               |          |                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+               |          |                     operator() (inlined)
+               |          |                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+               |          |                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+               |          |                     _M_invoke<0> (inlined)
+               |          |                     operator() (inlined)
+               |          |                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+               |          |                     0x762ce96ecdb4
+               |          |                     start_thread
+               |          |                     clone3
+               |          |          
+               |           --0.96%--arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+               |                     arrow::Status::Status(arrow::Status&&) (inlined)
+               |                     arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+               |                     arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+               |                     arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+               |                     arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+               |                     cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+               |                     |          
+               |                      --0.91%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+               |                                cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+               |                                get<long int> (inlined)
+               |                                Bench::CountOnce() const (inlined)
+               |                                Bench::Count() const (inlined)
+               |                                operator() (inlined)
+               |                                __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                                __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                                std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+               |                                std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+               |                                std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+               |                                measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+               |                                operator() (inlined)
+               |                                __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+               |                                __invoke<run(const std::string&)::<lambda()> > (inlined)
+               |                                _M_invoke<0> (inlined)
+               |                                operator() (inlined)
+               |                                std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+               |                                0x762ce96ecdb4
+               |                                start_thread
+               |                                clone3
+               |          
+               |--1.42%--__GI___libc_open
+               |          arrow::internal::FileOpenReadable(arrow::internal::PlatformFilename const&)
+               |          arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+               |          arrow::Status::Status(arrow::Status&&) (inlined)
+               |          arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+               |          arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+               |          arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+               |          arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+               |          cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+               |          |          
+               |           --1.39%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+               |                     cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+               |                     get<long int> (inlined)
+               |                     Bench::CountOnce() const (inlined)
+               |                     Bench::Count() const (inlined)
+               |                     operator() (inlined)
+               |                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+               |                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+               |                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+               |                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+               |                     operator() (inlined)
+               |                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+               |                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+               |                     _M_invoke<0> (inlined)
+               |                     operator() (inlined)
+               |                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+               |                     0x762ce96ecdb4
+               |                     start_thread
+               |                     clone3
+               |          
+               |--1.28%--__close
+               |          0x762ca63adc00
+               |          0x762cea9417f0
+               |          arrow::io::ReadableFile::~ReadableFile()
+               |          0x5441306f8d4c5541
+               |          
+                --1.00%--__GI___libc_read (inlined)
+                          read
+                          0x3ea63c17c
+                          0xce8bd935c106a800
+                          |          
+                          |--0.59%--0x762ca0000b70
+                          |          |          
+                          |           --0.34%--0x4a
+                          |                     0x6572656665722f31
+                          |          
+                           --0.41%--0x762ca0000b90
+     4.88%  bench    libc.so.6             [.] malloc
+            |          
+            |--2.76%--malloc
+            |          |          
+            |           --2.60%--operator new(unsigned long)
+            |                     |          
+            |                     |--0.96%--std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data(char*) (inlined)
+            |                     |          |          
+            |                     |           --0.45%--void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]
+            |                     |          
+            |                      --0.43%--std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_mutate(unsigned long, unsigned long, char const*, unsigned long)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const (inlined)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_set_length(unsigned long) (inlined)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+            |                                graphar::(anonymous namespace)::BuildPath(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
+            |                                std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > std::operator+<char, std::char_traits<char>, std::allocator<char> >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&, char const*) (inlined)
+            |                                graphar::EdgeInfo::GetEdgesNumFilePath[abi:cxx11](long, graphar::AdjListType) const
+            |                                graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+            |                                cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+            |                                get<long int> (inlined)
+            |                                Bench::CountOnce() const (inlined)
+            |                                Bench::Count() const (inlined)
+            |                                operator() (inlined)
+            |                                __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                                __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+            |                                std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+            |                                std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+            |                                std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+            |                                measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+            |                                operator() (inlined)
+            |                                __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+            |                                __invoke<run(const std::string&)::<lambda()> > (inlined)
+            |                                _M_invoke<0> (inlined)
+            |                                operator() (inlined)
+            |                                std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+            |                                0x762ce96ecdb4
+            |                                start_thread
+            |                                clone3
+            |          
+             --1.88%--tcache_get_n (inlined)
+                       tcache_get (inlined)
+                       malloc
+                       operator new(unsigned long)
+                       |          
+                        --0.65%--std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data(char*) (inlined)
+     3.99%  bench    libc.so.6             [.] __GI___pthread_disable_asynccancel
+            |
+            ---__GI___pthread_disable_asynccancel
+               |          
+               |--1.68%--arrow::internal::FileRead(int, unsigned char*, long)
+               |          arrow::io::OSFile::Read(long, void*)
+               |          arrow::io::internal::ExclusiveLockGuard<arrow::io::internal::SharedExclusiveChecker>::~ExclusiveLockGuard() (inlined)
+               |          arrow::io::internal::RandomAccessFileConcurrencyWrapper<arrow::io::ReadableFile>::Read(long, void*)
+               |          cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+               |          |          
+               |           --1.63%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+               |                     cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+               |                     get<long int> (inlined)
+               |                     Bench::CountOnce() const (inlined)
+               |                     Bench::Count() const (inlined)
+               |                     operator() (inlined)
+               |                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+               |                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+               |                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+               |                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+               |                     operator() (inlined)
+               |                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+               |                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+               |                     _M_invoke<0> (inlined)
+               |                     operator() (inlined)
+               |                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+               |                     0x762ce96ecdb4
+               |                     start_thread
+               |                     clone3
+               |          
+               |--1.19%--arrow::internal::FileOpenReadable(arrow::internal::PlatformFilename const&)
+               |          arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+               |          arrow::Status::Status(arrow::Status&&) (inlined)
+               |          arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+               |          arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+               |          arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+               |          arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+               |          cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+               |          |          
+               |           --1.12%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+               |                     cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+               |                     get<long int> (inlined)
+               |                     Bench::CountOnce() const (inlined)
+               |                     Bench::Count() const (inlined)
+               |                     operator() (inlined)
+               |                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+               |                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+               |                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+               |                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+               |                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+               |                     operator() (inlined)
+               |                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+               |                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+               |                     _M_invoke<0> (inlined)
+               |                     operator() (inlined)
+               |                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+               |                     0x762ce96ecdb4
+               |                     start_thread
+               |                     clone3
+               |          
+                --1.11%--arrow::internal::FileClose(int)
+                          arrow::internal::FileDescriptor::Close()
+                          virtual thunk to arrow::io::internal::RandomAccessFileConcurrencyWrapper<arrow::io::ReadableFile>::Close()
+                          arrow::io::internal::CloseFromDestructor(arrow::io::FileInterface*)
+                          std::unique_ptr<arrow::io::ReadableFile::ReadableFileImpl, std::default_delete<arrow::io::ReadableFile::ReadableFileImpl> >::~unique_ptr() (inlined)
+                          arrow::io::ReadableFile::~ReadableFile()
+                          arrow::io::ReadableFile::~ReadableFile() (inlined)
+                          std::_Sp_counted_ptr<arrow::io::ReadableFile*, (__gnu_cxx::_Lock_policy)2>::_M_dispose()
+                          __gnu_cxx::__exchange_and_add_dispatch(int*, int) (inlined)
+                          std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release_last_use() (inlined)
+                          std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release_last_use_cold()
+                          arrow::Status::ok() const (inlined)
+                          arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Destroy() (inlined)
+                          arrow::Result<std::shared_ptr<arrow::io::InputStream> >::~Result() (inlined)
+                          cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+                          |          
+                           --1.03%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+                                     cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+                                     get<long int> (inlined)
+                                     Bench::CountOnce() const (inlined)
+                                     Bench::Count() const (inlined)
+                                     operator() (inlined)
+                                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+                                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+                                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+                                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+                                     operator() (inlined)
+                                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+                                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+                                     _M_invoke<0> (inlined)
+                                     operator() (inlined)
+                                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+                                     0x762ce96ecdb4
+                                     start_thread
+                                     clone3
+     3.39%  bench    [kernel.kallsyms]     [k] __d_lookup_rcu
+            |
+            ---__d_lookup_rcu
+               |          
+                --3.17%--lookup_fast
+                          |          
+                          |--2.54%--link_path_walk
+                          |          path_openat
+                          |          do_file_open
+                          |          do_sys_openat2
+                          |          __x64_sys_openat
+                          |          x64_sys_call
+                          |          do_syscall_64
+                          |          entry_SYSCALL_64_after_hwframe
+                          |          __GI___libc_open
+                          |          |          
+                          |           --2.51%--arrow::internal::FileOpenReadable(arrow::internal::PlatformFilename const&)
+                          |                     arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+                          |                     arrow::Status::Status(arrow::Status&&) (inlined)
+                          |                     arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+                          |                     arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+                          |                     arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+                          |                     arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                          |                     cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+                          |                     |          
+                          |                      --2.27%--graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+                          |                                cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+                          |                                get<long int> (inlined)
+                          |                                Bench::CountOnce() const (inlined)
+                          |                                Bench::Count() const (inlined)
+                          |                                operator() (inlined)
+                          |                                __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                          |                                __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                          |                                std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+                          |                                std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+                          |                                std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+                          |                                measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+                          |                                operator() (inlined)
+                          |                                __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+                          |                                __invoke<run(const std::string&)::<lambda()> > (inlined)
+                          |                                _M_invoke<0> (inlined)
+                          |                                operator() (inlined)
+                          |                                std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+                          |                                0x762ce96ecdb4
+                          |                                start_thread
+                          |                                clone3
+                          |          
+                           --0.64%--open_last_lookups
+                                     path_openat
+                                     do_file_open
+                                     do_sys_openat2
+                                     __x64_sys_openat
+                                     x64_sys_call
+                                     do_syscall_64
+                                     entry_SYSCALL_64_after_hwframe
+                                     __GI___libc_open
+                                     arrow::internal::FileOpenReadable(arrow::internal::PlatformFilename const&)
+                                     arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+                                     arrow::Status::Status(arrow::Status&&) (inlined)
+                                     arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+                                     arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+                                     arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+                                     arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                                     cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+                                     graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+                                     cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+                                     get<long int> (inlined)
+                                     Bench::CountOnce() const (inlined)
+                                     Bench::Count() const (inlined)
+                                     operator() (inlined)
+                                     __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                                     __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                                     std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+                                     std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+                                     std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+                                     measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+                                     operator() (inlined)
+                                     __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+                                     __invoke<run(const std::string&)::<lambda()> > (inlined)
+                                     _M_invoke<0> (inlined)
+                                     operator() (inlined)
+                                     std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+                                     0x762ce96ecdb4
+                                     start_thread
+                                     clone3
+     3.16%  bench    [kernel.kallsyms]     [k] arch_exit_to_user_mode_prepare.isra.0
+            |
+            ---arch_exit_to_user_mode_prepare.isra.0
+               |          
+                --3.02%--do_syscall_64
+                          entry_SYSCALL_64_after_hwframe
+                          |          
+                          |--0.96%--__fstat64
+                          |          arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+                          |          arrow::Status::Status(arrow::Status&&) (inlined)
+                          |          arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+                          |          arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+                          |          arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+                          |          arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+                          |          cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+                          |          graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+                          |          cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+                          |          get<long int> (inlined)
+                          |          Bench::CountOnce() const (inlined)
+                          |          Bench::Count() const (inlined)
+                          |          operator() (inlined)
+                          |          __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                          |          __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+                          |          std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+                          |          std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+                          |          std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+                          |          measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+                          |          operator() (inlined)
+                          |          __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+                          |          __invoke<run(const std::string&)::<lambda()> > (inlined)
+                          |          _M_invoke<0> (inlined)
+                          |          operator() (inlined)
+                          |          std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+                          |          0x762ce96ecdb4
+                          |          start_thread
+                          |          clone3
+                          |          
+                          |--0.75%--__close
+                          |          arrow::internal::FileClose(int)
+                          |          arrow::internal::FileDescriptor::Close()
+                          |          virtual thunk to arrow::io::internal::RandomAccessFileConcurrencyWrapper<arrow::io::ReadableFile>::Close()
+                          |          arrow::io::internal::CloseFromDestructor(arrow::io::FileInterface*)
+                          |          std::unique_ptr<arrow::io::ReadableFile::ReadableFileImpl, std::default_delete<arrow::io::ReadableFile::ReadableFileImpl> >::~unique_ptr() (inlined)

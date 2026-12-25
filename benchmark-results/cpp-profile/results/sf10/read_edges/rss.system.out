@@ -1,0 +1,4 @@
+startup,1798222165136
+arrow_pool,system,bytes_allocated,7734214080,allocations,20877,max_memory,26596672
+run,0,5126210,100000000,1
+peak_kb,72004

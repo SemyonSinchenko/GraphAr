@@ -1,0 +1,32 @@
+== edge/person_knows_person/ordered_by_source/adj_list/part0/chunk0 rows 524288 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 385
+<pyarrow._parquet.ParquetSchema object at 0x71503f907ac0>
+required group field_id=-1 schema {
+  optional int64 field_id=-1 _graphArSrcIndex;
+  optional int64 field_id=-1 _graphArDstIndex;
+}
+   _graphArSrcIndex ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 33774 uncomp 71022 dict_page False
+   _graphArDstIndex ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 1352307 uncomp 1352252 dict_page False
+== edge/person_knows_person/ordered_by_source/since/part0/chunk0 rows 524288 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 210
+<pyarrow._parquet.ParquetSchema object at 0x71503aff12c0>
+required group field_id=-1 schema {
+  optional int64 field_id=-1 since;
+}
+   since ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 1644024 uncomp 1643962 dict_page False
+== edge/person_knows_person/ordered_by_source/offset/chunk0 rows 65537 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 222
+<pyarrow._parquet.ParquetSchema object at 0x71503988c800>
+required group field_id=-1 schema {
+  optional int64 field_id=-1 _graphArOffset;
+}
+   _graphArOffset ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 47459 uncomp 58550 dict_page False
+== vertex/person/properties/chunk0 rows 65536 row_groups 1 created_by parquet-cpp-arrow version 22.0.0 footer bytes 566
+<pyarrow._parquet.ParquetSchema object at 0x71503988e280>
+required group field_id=-1 schema {
+  required int64 field_id=-1 _graphArVertexIndex;
+  optional int64 field_id=-1 id;
+  optional int32 field_id=-1 age;
+  optional binary field_id=-1 name (String);
+}
+   _graphArVertexIndex ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 48 uncomp 1307 dict_page False
+   id ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 56 uncomp 1315 dict_page False
+   age ZSTD ('RLE', 'DELTA_BINARY_PACKED') comp 62503 uncomp 68638 dict_page False
+   name ZSTD ('RLE', 'PLAIN') comp 19676 uncomp 1037497 dict_page False

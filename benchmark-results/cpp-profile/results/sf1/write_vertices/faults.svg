@@ -1,0 +1,2098 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1800" height="1846" onload="init(evt)" viewBox="0 0 1800 1846" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eef2ee" offset="5%" />
+		<stop stop-color="#e0ffe0" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1800.0" height="1846.0" fill="url(#background)"  />
+<text id="title" x="900.00" y="24" >C++ write_vertices sf1: page faults (first touch of memory)</text>
+<text id="details" x="10.00" y="1829" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1690.00" y="24" >Search</text>
+<text id="ignorecase" x="1774.00" y="24" >ic</text>
+<text id="matched" x="1690.00" y="1829" > </text>
+<g id="frames">
+<g >
+<title>__memset_avx512_unaligned_erms (2 faults, 0.08%)</title><rect x="1428.2" y="677" width="1.5" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1431.21" y="687.5" ></text>
+</g>
+<g >
+<title>parquet::DictionaryPage::~DictionaryPage (57 faults, 2.32%)</title><rect x="1455.0" y="885" width="41.2" height="15.0" fill="rgb(0,225,148)" rx="2" ry="2" />
+<text  x="1457.98" y="895.5" >par..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1789.3" y="325" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1792.28" y="335.5" ></text>
+</g>
+<g >
+<title>parquet::AllocateBuffer (1 faults, 0.04%)</title><rect x="1640.2" y="389" width="0.7" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="1643.22" y="399.5" ></text>
+</g>
+<g >
+<title>mi_page_fresh_alloc (1 faults, 0.04%)</title><rect x="1640.2" y="149" width="0.7" height="15.0" fill="rgb(0,216,109)" rx="2" ry="2" />
+<text  x="1643.22" y="159.5" ></text>
+</g>
+<g >
+<title>EstimatedDataEncodedSize (2 faults, 0.08%)</title><rect x="1640.9" y="437" width="1.5" height="15.0" fill="rgb(0,199,40)" rx="2" ry="2" />
+<text  x="1643.94" y="447.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (500 faults, 20.33%)</title><rect x="1428.2" y="1125" width="361.8" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1431.21" y="1135.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>arrow::Status::Status (188 faults, 7.64%)</title><rect x="1500.6" y="597" width="136.0" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1503.57" y="607.5" >arrow::Status::St..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Array,  (212 faults, 8.62%)</title><rect x="1636.6" y="725" width="153.4" height="15.0" fill="rgb(0,220,127)" rx="2" ry="2" />
+<text  x="1639.60" y="735.5" >std::__shared_ptr&lt;a..</text>
+</g>
+<g >
+<title>AllocateAligned (1 faults, 0.04%)</title><rect x="1720.5" y="261" width="0.8" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1723.54" y="271.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="581" width="136.0" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1503.57" y="591.5" >parquet::TypedCol..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1 (35 faults, 1.42%)</title><rect x="1429.7" y="789" width="25.3" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="1432.66" y="799.5" >p..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (57 faults, 2.32%)</title><rect x="1455.0" y="773" width="41.2" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1457.98" y="783.5" >std..</text>
+</g>
+<g >
+<title>AllocateAligned (1 faults, 0.04%)</title><rect x="1640.2" y="229" width="0.7" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1643.22" y="239.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_singleton_alloc (1 faults, 0.04%)</title><rect x="1720.5" y="165" width="0.8" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1723.54" y="175.5" ></text>
+</g>
+<g >
+<title>operator (212 faults, 8.62%)</title><rect x="1636.6" y="757" width="153.4" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1639.60" y="767.5" >operator</text>
+</g>
+<g >
+<title>arrow::Status::Status (41 faults, 1.67%)</title><rect x="1760.3" y="437" width="29.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1763.33" y="447.5" >ar..</text>
+</g>
+<g >
+<title>mi_page_fresh_alloc (1 faults, 0.04%)</title><rect x="1635.9" y="165" width="0.7" height="15.0" fill="rgb(0,216,109)" rx="2" ry="2" />
+<text  x="1638.88" y="175.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::ResizableBuffer&gt; std::static_pointer_cast&lt;arrow::ResizableBuffer, arrow::ResizableBuffer&gt; (1 faults, 0.04%)</title><rect x="1640.2" y="453" width="0.7" height="15.0" fill="rgb(0,236,197)" rx="2" ry="2" />
+<text  x="1643.22" y="463.5" ></text>
+</g>
+<g >
+<title>mi_huge_page_alloc (1 faults, 0.04%)</title><rect x="1640.2" y="165" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1643.22" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::AllocateBuffer (2 faults, 0.08%)</title><rect x="1640.9" y="373" width="1.5" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="1643.94" y="383.5" ></text>
+</g>
+<g >
+<title>_mi_memzero_aligned (1 faults, 0.04%)</title><rect x="1635.9" y="117" width="0.7" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1638.88" y="127.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 faults, 0.04%)</title><rect x="1640.2" y="405" width="0.7" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1643.22" y="415.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (212 faults, 8.62%)</title><rect x="1636.6" y="709" width="153.4" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1639.60" y="719.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;run (2,460 faults, 100.00%)</title><rect x="10.0" y="1717" width="1780.0" height="15.0" fill="rgb(0,227,156)" rx="2" ry="2" />
+<text  x="13.00" y="1727.5" >std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;run</text>
+</g>
+<g >
+<title>arrow::Status::Status (997 faults, 40.53%)</title><rect x="10.0" y="1413" width="721.4" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="13.00" y="1423.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1720.5" y="309" width="0.8" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1723.54" y="319.5" ></text>
+</g>
+<g >
+<title>parquet::WriterProperties::dictionary_page_encoding (6 faults, 0.24%)</title><rect x="1496.2" y="885" width="4.4" height="15.0" fill="rgb(0,226,152)" rx="2" ry="2" />
+<text  x="1499.23" y="895.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (7 faults, 0.28%)</title><rect x="1721.3" y="293" width="5.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1724.26" y="303.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1635.9" y="293" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1638.88" y="303.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt;std::__sp_compatible_with&lt;arrow::ResizableBuffer*, arrow::Buffer*&gt;::value, std::__shared_ptr&lt;arrow::Buffer,  (55 faults, 2.24%)</title><rect x="1720.5" y="405" width="39.8" height="15.0" fill="rgb(0,230,168)" rx="2" ry="2" />
+<text  x="1723.54" y="415.5" >std..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1719.1" y="261" width="0.7" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1722.09" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (997 faults, 40.53%)</title><rect x="10.0" y="1333" width="721.4" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="13.00" y="1343.5" >arrow::PoolBuffer::Reserve</text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="565" width="136.0" height="15.0" fill="rgb(0,226,151)" rx="2" ry="2" />
+<text  x="1503.57" y="575.5" >void parquet::DoI..</text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::ResizableBuffer,  (30 faults, 1.22%)</title><rect x="1642.4" y="405" width="21.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1645.39" y="415.5" >s..</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (57 faults, 2.32%)</title><rect x="1455.0" y="789" width="41.2" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1457.98" y="799.5" >std..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (63 faults, 2.56%)</title><rect x="1455.0" y="901" width="45.6" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1457.98" y="911.5" >parq..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize (997 faults, 40.53%)</title><rect x="10.0" y="1397" width="721.4" height="15.0" fill="rgb(0,238,205)" rx="2" ry="2" />
+<text  x="13.00" y="1407.5" >arrow::BufferBuilder::Resize</text>
+</g>
+<g >
+<title>graphar::VertexPropertyWriter::WriteChunk (500 faults, 20.33%)</title><rect x="1428.2" y="1237" width="361.8" height="15.0" fill="rgb(0,222,135)" rx="2" ry="2" />
+<text  x="1431.21" y="1247.5" >graphar::VertexPropertyWriter::WriteChunk</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1789.3" y="341" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1792.28" y="351.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable (500 faults, 20.33%)</title><rect x="1428.2" y="1077" width="361.8" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="1431.21" y="1087.5" >parquet::arrow::FileWriterImpl::WriteTable</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 faults, 0.20%)</title><rect x="1636.6" y="277" width="3.6" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1639.60" y="287.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1641.7" y="261" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1644.67" y="271.5" ></text>
+</g>
+<g >
+<title>void parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (41 faults, 1.67%)</title><rect x="1760.3" y="549" width="29.7" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="1763.33" y="559.5" >vo..</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1719.8" y="357" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1722.81" y="367.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::WriteDictionaryPage (57 faults, 2.32%)</title><rect x="1455.0" y="805" width="41.2" height="15.0" fill="rgb(0,210,85)" rx="2" ry="2" />
+<text  x="1457.98" y="815.5" >par..</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;arrow::Status  (188 faults, 7.64%)</title><rect x="1500.6" y="773" width="136.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1503.57" y="783.5" >std::_Function_ha..</text>
+</g>
+<g >
+<title>ZSTD_compress (54 faults, 2.20%)</title><rect x="1721.3" y="341" width="39.0" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1724.26" y="351.5" >ZST..</text>
+</g>
+<g >
+<title>GetOrInsert&lt;parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (41 faults, 1.67%)</title><rect x="1760.3" y="453" width="29.7" height="15.0" fill="rgb(0,237,199)" rx="2" ry="2" />
+<text  x="1763.33" y="463.5" >Ge..</text>
+</g>
+<g >
+<title>malloc (3 faults, 0.12%)</title><rect x="1457.9" y="613" width="2.1" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1460.88" y="623.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_singleton_alloc (1 faults, 0.04%)</title><rect x="1719.8" y="213" width="0.7" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1722.81" y="223.5" ></text>
+</g>
+<g >
+<title>std::tuple&lt;graphar::Status::State*, std::default_delete&lt;graphar::Status::State&gt; &gt;::tuple (500 faults, 20.33%)</title><rect x="1428.2" y="1397" width="361.8" height="15.0" fill="rgb(0,201,47)" rx="2" ry="2" />
+<text  x="1431.21" y="1407.5" >std::tuple&lt;graphar::Status::State*, std::default_..</text>
+</g>
+<g >
+<title>parquet::AllocateBuffer (2 faults, 0.08%)</title><rect x="1428.2" y="725" width="1.5" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="1431.21" y="735.5" ></text>
+</g>
+<g >
+<title>operator (2,460 faults, 100.00%)</title><rect x="10.0" y="1525" width="1780.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="13.00" y="1535.5" >operator</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate (1 faults, 0.04%)</title><rect x="1789.3" y="261" width="0.7" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="1792.28" y="271.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (5 faults, 0.20%)</title><rect x="1636.6" y="437" width="3.6" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1639.60" y="447.5" ></text>
+</g>
+<g >
+<title>arrow::BaseBinaryBuilder&lt;arrow::BinaryType&gt;::Append (41 faults, 1.67%)</title><rect x="1760.3" y="421" width="29.7" height="15.0" fill="rgb(0,204,61)" rx="2" ry="2" />
+<text  x="1763.33" y="431.5" >ar..</text>
+</g>
+<g >
+<title>arrow::Status::Status (48 faults, 1.95%)</title><rect x="1685.8" y="421" width="34.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1688.80" y="431.5" >ar..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::ResizableBuffer,  (30 faults, 1.22%)</title><rect x="1642.4" y="389" width="21.7" height="15.0" fill="rgb(0,231,173)" rx="2" ry="2" />
+<text  x="1645.39" y="399.5" >s..</text>
+</g>
+<g >
+<title>arrow::Status::Status (57 faults, 2.32%)</title><rect x="1455.0" y="725" width="41.2" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1457.98" y="735.5" >arr..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="533" width="136.0" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1503.57" y="543.5" >parquet::TypedCol..</text>
+</g>
+<g >
+<title>_mi_memset (1 faults, 0.04%)</title><rect x="1719.1" y="69" width="0.7" height="15.0" fill="rgb(0,233,182)" rx="2" ry="2" />
+<text  x="1722.09" y="79.5" ></text>
+</g>
+<g >
+<title>__invoke_impl&lt;std::function&lt;bool (2,460 faults, 100.00%)</title><rect x="10.0" y="1541" width="1780.0" height="15.0" fill="rgb(0,194,18)" rx="2" ry="2" />
+<text  x="13.00" y="1551.5" >__invoke_impl&lt;std::function&lt;bool</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (35 faults, 1.42%)</title><rect x="1429.7" y="821" width="25.3" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1432.66" y="831.5" >s..</text>
+</g>
+<g >
+<title>_mi_malloc_generic (1 faults, 0.04%)</title><rect x="1635.9" y="213" width="0.7" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="1638.88" y="223.5" ></text>
+</g>
+<g >
+<title>VisitArraySpanInline&lt;arrow::BinaryType, parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (41 faults, 1.67%)</title><rect x="1760.3" y="533" width="29.7" height="15.0" fill="rgb(0,198,37)" rx="2" ry="2" />
+<text  x="1763.33" y="543.5" >Vi..</text>
+</g>
+<g >
+<title>parquet::arrow::MultipathLevelBuilderResult::~MultipathLevelBuilderResult (188 faults, 7.64%)</title><rect x="1500.6" y="821" width="136.0" height="15.0" fill="rgb(0,224,144)" rx="2" ry="2" />
+<text  x="1503.57" y="831.5" >parquet::arrow::M..</text>
+</g>
+<g >
+<title>__memset_avx512_unaligned_erms (4 faults, 0.16%)</title><rect x="1455.0" y="613" width="2.9" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1457.98" y="623.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (1 faults, 0.04%)</title><rect x="1789.3" y="229" width="0.7" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1792.28" y="239.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress_usingDict (7 faults, 0.28%)</title><rect x="1455.0" y="661" width="5.0" height="15.0" fill="rgb(0,203,56)" rx="2" ry="2" />
+<text  x="1457.98" y="671.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1720.5" y="341" width="0.8" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1723.54" y="351.5" ></text>
+</g>
+<g >
+<title>__invoke_impl&lt;void, run (2,460 faults, 100.00%)</title><rect x="10.0" y="1653" width="1780.0" height="15.0" fill="rgb(0,207,71)" rx="2" ry="2" />
+<text  x="13.00" y="1663.5" >__invoke_impl&lt;void, run</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Allocate (1 faults, 0.04%)</title><rect x="1640.2" y="245" width="0.7" height="15.0" fill="rgb(0,224,146)" rx="2" ry="2" />
+<text  x="1643.22" y="255.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt;std::is_assignable&lt;std::__shared_ptr&lt;arrow::Buffer,  (35 faults, 1.42%)</title><rect x="1429.7" y="773" width="25.3" height="15.0" fill="rgb(0,197,29)" rx="2" ry="2" />
+<text  x="1432.66" y="783.5" >s..</text>
+</g>
+<g >
+<title>DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (212 faults, 8.62%)</title><rect x="1636.6" y="661" width="153.4" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1639.60" y="671.5" >DoInBatches&lt;parquet..</text>
+</g>
+<g >
+<title>__memset_avx512_unaligned_erms (1 faults, 0.04%)</title><rect x="1640.9" y="325" width="0.8" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1643.94" y="335.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (50 faults, 2.03%)</title><rect x="1460.0" y="661" width="36.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1463.05" y="671.5" >[li..</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable (500 faults, 20.33%)</title><rect x="1428.2" y="1109" width="361.8" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="1431.21" y="1119.5" >parquet::arrow::FileWriterImpl::WriteTable</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1720.5" y="325" width="0.8" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1723.54" y="335.5" ></text>
+</g>
+<g >
+<title>arrow::internal::BinaryMemoTable&lt;arrow::BinaryBuilder&gt;::size (2 faults, 0.08%)</title><rect x="1428.2" y="741" width="1.5" height="15.0" fill="rgb(0,232,179)" rx="2" ry="2" />
+<text  x="1431.21" y="751.5" ></text>
+</g>
+<g >
+<title>memset (1 faults, 0.04%)</title><rect x="1720.5" y="85" width="0.8" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1723.54" y="95.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (171 faults, 6.95%)</title><rect x="1636.6" y="613" width="123.7" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="623.5" >parquet::TypedC..</text>
+</g>
+<g >
+<title>mi_find_page (1 faults, 0.04%)</title><rect x="1720.5" y="213" width="0.8" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1723.54" y="223.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (35 faults, 1.42%)</title><rect x="1429.7" y="693" width="25.3" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1432.66" y="703.5" >Z..</text>
+</g>
+<g >
+<title>arrow::Status::Status (997 faults, 40.53%)</title><rect x="10.0" y="1317" width="721.4" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="13.00" y="1327.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (50 faults, 2.03%)</title><rect x="1460.0" y="629" width="36.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1463.05" y="639.5" >[li..</text>
+</g>
+<g >
+<title>mi_huge_page_alloc (1 faults, 0.04%)</title><rect x="1719.1" y="165" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1722.09" y="175.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_singleton_alloc (1 faults, 0.04%)</title><rect x="1640.2" y="133" width="0.7" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1643.22" y="143.5" ></text>
+</g>
+<g >
+<title>operator (2,460 faults, 100.00%)</title><rect x="10.0" y="1637" width="1780.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="13.00" y="1647.5" >operator</text>
+</g>
+<g >
+<title>mi_heap_malloc_zero_aligned_at_overalloc (1 faults, 0.04%)</title><rect x="1635.9" y="229" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1638.88" y="239.5" ></text>
+</g>
+<g >
+<title>_mi_malloc_generic (1 faults, 0.04%)</title><rect x="1719.8" y="277" width="0.7" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="1722.81" y="287.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (6 faults, 0.24%)</title><rect x="1636.6" y="565" width="4.3" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="575.5" ></text>
+</g>
+<g >
+<title>arrow::util::RleBitPackedEncoder::FlushBufferedValues (1 faults, 0.04%)</title><rect x="1663.4" y="341" width="0.7" height="15.0" fill="rgb(0,191,5)" rx="2" ry="2" />
+<text  x="1666.37" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1640.2" y="309" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1643.22" y="319.5" ></text>
+</g>
+<g >
+<title>~unique_ptr (500 faults, 20.33%)</title><rect x="1428.2" y="997" width="361.8" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="1431.21" y="1007.5" >~unique_ptr</text>
+</g>
+<g >
+<title>arrow::Status::Status (187 faults, 7.60%)</title><rect x="1501.3" y="437" width="135.3" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1504.29" y="447.5" >arrow::Status::St..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (171 faults, 6.95%)</title><rect x="1636.6" y="597" width="123.7" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="607.5" >parquet::TypedC..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (7 faults, 0.28%)</title><rect x="1455.0" y="629" width="5.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1457.98" y="639.5" ></text>
+</g>
+<g >
+<title>arrow::Status arrow::Status::OrElse&lt;parquet::arrow::FileWriterImpl::WriteTable (500 faults, 20.33%)</title><rect x="1428.2" y="1093" width="361.8" height="15.0" fill="rgb(0,199,38)" rx="2" ry="2" />
+<text  x="1431.21" y="1103.5" >arrow::Status arrow::Status::OrElse&lt;parquet::arro..</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (1 faults, 0.04%)</title><rect x="1640.2" y="341" width="0.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1643.22" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (2 faults, 0.08%)</title><rect x="1640.9" y="341" width="1.5" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1643.94" y="351.5" ></text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (54 faults, 2.20%)</title><rect x="1721.3" y="325" width="39.0" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1724.26" y="335.5" >ZST..</text>
+</g>
+<g >
+<title>arrow::internal::BinaryMemoTable&lt;arrow::BinaryBuilder&gt;::size (2 faults, 0.08%)</title><rect x="1640.9" y="389" width="1.5" height="15.0" fill="rgb(0,232,179)" rx="2" ry="2" />
+<text  x="1643.94" y="399.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (133 faults, 5.41%)</title><rect x="1664.1" y="485" width="96.2" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1667.10" y="495.5" >std::shared..</text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::Array,  (41 faults, 1.67%)</title><rect x="1760.3" y="581" width="29.7" height="15.0" fill="rgb(0,212,95)" rx="2" ry="2" />
+<text  x="1763.33" y="591.5" >st..</text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (32 faults, 1.30%)</title><rect x="1640.9" y="453" width="23.2" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="1643.94" y="463.5" >p..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 faults, 0.20%)</title><rect x="1636.6" y="309" width="3.6" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1639.60" y="319.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1 (103 faults, 4.19%)</title><rect x="1685.8" y="437" width="74.5" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="1688.80" y="447.5" >parquet:..</text>
+</g>
+<g >
+<title>__invoke_r&lt;arrow::Status, parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write (188 faults, 7.64%)</title><rect x="1500.6" y="757" width="136.0" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="1503.57" y="767.5" >__invoke_r&lt;arrow:..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress (35 faults, 1.42%)</title><rect x="1429.7" y="741" width="25.3" height="15.0" fill="rgb(0,204,62)" rx="2" ry="2" />
+<text  x="1432.66" y="751.5" >p..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (50 faults, 2.03%)</title><rect x="1460.0" y="645" width="36.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1463.05" y="655.5" >[li..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (5 faults, 0.20%)</title><rect x="1636.6" y="341" width="3.6" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1639.60" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::TypedBufferBuilder&lt;long, void&gt;::UnsafeAppend (963 faults, 39.15%)</title><rect x="731.4" y="1429" width="696.8" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="734.41" y="1439.5" >arrow::TypedBufferBuilder&lt;long, void&gt;::UnsafeAppend</text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (44 faults, 1.79%)</title><rect x="1685.8" y="405" width="31.8" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1688.80" y="415.5" >__..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (47 faults, 1.91%)</title><rect x="1726.3" y="277" width="34.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1729.33" y="287.5" >[l..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages (165 faults, 6.71%)</title><rect x="1640.9" y="549" width="119.4" height="15.0" fill="rgb(0,192,9)" rx="2" ry="2" />
+<text  x="1643.94" y="559.5" >parquet::Colum..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (2 faults, 0.08%)</title><rect x="1428.2" y="821" width="1.5" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1431.21" y="831.5" ></text>
+</g>
+<g >
+<title>_M_invoke&lt;0&gt; (2,460 faults, 100.00%)</title><rect x="10.0" y="1685" width="1780.0" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="13.00" y="1695.5" >_M_invoke&lt;0&gt;</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (1 faults, 0.04%)</title><rect x="1641.7" y="325" width="0.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1644.67" y="335.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1719.8" y="389" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1722.81" y="399.5" ></text>
+</g>
+<g >
+<title>start_thread (2,460 faults, 100.00%)</title><rect x="10.0" y="1749" width="1780.0" height="15.0" fill="rgb(0,197,31)" rx="2" ry="2" />
+<text  x="13.00" y="1759.5" >start_thread</text>
+</g>
+<g >
+<title>_int_malloc (7 faults, 0.28%)</title><rect x="1721.3" y="245" width="5.0" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="1724.26" y="255.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (30 faults, 1.22%)</title><rect x="1664.1" y="437" width="21.7" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1667.10" y="447.5" >_..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (997 faults, 40.53%)</title><rect x="10.0" y="1365" width="721.4" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="13.00" y="1375.5" >arrow::PoolBuffer::Resize</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress (54 faults, 2.20%)</title><rect x="1721.3" y="357" width="39.0" height="15.0" fill="rgb(0,209,79)" rx="2" ry="2" />
+<text  x="1724.26" y="367.5" >arr..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (212 faults, 8.62%)</title><rect x="1636.6" y="677" width="153.4" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="687.5" >parquet::TypedColum..</text>
+</g>
+<g >
+<title>std::function&lt;arrow::Status  (400 faults, 16.26%)</title><rect x="1500.6" y="869" width="289.4" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="1503.57" y="879.5" >std::function&lt;arrow::Status </text>
+</g>
+<g >
+<title>_mi_memset (1 faults, 0.04%)</title><rect x="1719.8" y="149" width="0.7" height="15.0" fill="rgb(0,233,182)" rx="2" ry="2" />
+<text  x="1722.81" y="159.5" ></text>
+</g>
+<g >
+<title>std::__uniq_ptr_data&lt;graphar::Status::State, std::default_delete&lt;graphar::Status::State&gt;, true, true&gt;::__uniq_ptr_data (500 faults, 20.33%)</title><rect x="1428.2" y="1429" width="361.8" height="15.0" fill="rgb(0,192,10)" rx="2" ry="2" />
+<text  x="1431.21" y="1439.5" >std::__uniq_ptr_data&lt;graphar::Status::State, std:..</text>
+</g>
+<g >
+<title>arrow::ArrayBuilder::Reserve (997 faults, 40.53%)</title><rect x="10.0" y="1445" width="721.4" height="15.0" fill="rgb(0,191,8)" rx="2" ry="2" />
+<text  x="13.00" y="1455.5" >arrow::ArrayBuilder::Reserve</text>
+</g>
+<g >
+<title>graphar::VertexPropertyWriter::WriteTable (500 faults, 20.33%)</title><rect x="1428.2" y="1365" width="361.8" height="15.0" fill="rgb(0,232,176)" rx="2" ry="2" />
+<text  x="1431.21" y="1375.5" >graphar::VertexPropertyWriter::WriteTable</text>
+</g>
+<g >
+<title>_mi_memzero_aligned (1 faults, 0.04%)</title><rect x="1719.1" y="101" width="0.7" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1722.09" y="111.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1641.7" y="277" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1644.67" y="287.5" ></text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (1 faults, 0.04%)</title><rect x="1719.1" y="341" width="0.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1722.09" y="351.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (6 faults, 0.24%)</title><rect x="1636.6" y="485" width="4.3" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1639.60" y="495.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Array&gt;::~shared_ptr (188 faults, 7.64%)</title><rect x="1500.6" y="709" width="136.0" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="1503.57" y="719.5" >std::shared_ptr&lt;a..</text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (30 faults, 1.22%)</title><rect x="1642.4" y="373" width="21.7" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="1645.39" y="383.5" >p..</text>
+</g>
+<g >
+<title>mi_heap_malloc_zero_aligned_at_overalloc (1 faults, 0.04%)</title><rect x="1640.2" y="213" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1643.22" y="223.5" ></text>
+</g>
+<g >
+<title>mi_huge_page_alloc (1 faults, 0.04%)</title><rect x="1720.5" y="197" width="0.8" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1723.54" y="207.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="517" width="136.0" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1503.57" y="527.5" >parquet::TypedCol..</text>
+</g>
+<g >
+<title>EstimatedDataEncodedSize (2 faults, 0.08%)</title><rect x="1428.2" y="789" width="1.5" height="15.0" fill="rgb(0,199,40)" rx="2" ry="2" />
+<text  x="1431.21" y="799.5" ></text>
+</g>
+<g >
+<title> (30 faults, 1.22%)</title><rect x="1642.4" y="421" width="21.7" height="15.0" fill="rgb(0,217,117)" rx="2" ry="2" />
+<text  x="1645.39" y="431.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (41 faults, 1.67%)</title><rect x="1760.3" y="485" width="29.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1763.33" y="495.5" >ar..</text>
+</g>
+<g >
+<title>mi_heap_malloc_zero_aligned_at_overalloc (1 faults, 0.04%)</title><rect x="1720.5" y="245" width="0.8" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1723.54" y="255.5" ></text>
+</g>
+<g >
+<title>mi_page_fresh_alloc (1 faults, 0.04%)</title><rect x="1719.1" y="149" width="0.7" height="15.0" fill="rgb(0,216,109)" rx="2" ry="2" />
+<text  x="1722.09" y="159.5" ></text>
+</g>
+<g >
+<title>memset (1 faults, 0.04%)</title><rect x="1719.1" y="53" width="0.7" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1722.09" y="63.5" ></text>
+</g>
+<g >
+<title>std::function&lt;arrow::Status  (212 faults, 8.62%)</title><rect x="1636.6" y="821" width="153.4" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="1639.60" y="831.5" >std::function&lt;arrow..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (3 faults, 0.12%)</title><rect x="1638.0" y="197" width="2.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1641.05" y="207.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (3 faults, 0.12%)</title><rect x="1638.0" y="245" width="2.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1641.05" y="255.5" ></text>
+</g>
+<g >
+<title>std::_Function_base::~_Function_base (400 faults, 16.26%)</title><rect x="1500.6" y="901" width="289.4" height="15.0" fill="rgb(0,206,67)" rx="2" ry="2" />
+<text  x="1503.57" y="911.5" >std::_Function_base::~_Function_base</text>
+</g>
+<g >
+<title>_mi_malloc_generic (1 faults, 0.04%)</title><rect x="1641.7" y="181" width="0.7" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="1644.67" y="191.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="645" width="136.0" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1503.57" y="655.5" >parquet::TypedCol..</text>
+</g>
+<g >
+<title>VisitBitBlocks&lt;arrow::internal::ArraySpanInlineVisitor&lt;arrow::BinaryType, void&gt;::VisitStatus&lt;parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (41 faults, 1.67%)</title><rect x="1760.3" y="501" width="29.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1763.33" y="511.5" >Vi..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::io::OutputStream,  (500 faults, 20.33%)</title><rect x="1428.2" y="1173" width="361.8" height="15.0" fill="rgb(0,227,156)" rx="2" ry="2" />
+<text  x="1431.21" y="1183.5" >std::__shared_ptr&lt;arrow::io::OutputStream, </text>
+</g>
+<g >
+<title>_mi_memset (1 faults, 0.04%)</title><rect x="1641.7" y="53" width="0.7" height="15.0" fill="rgb(0,233,182)" rx="2" ry="2" />
+<text  x="1644.67" y="63.5" ></text>
+</g>
+<g >
+<title>std::function&lt;arrow::Status  (400 faults, 16.26%)</title><rect x="1500.6" y="917" width="289.4" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="1503.57" y="927.5" >std::function&lt;arrow::Status </text>
+</g>
+<g >
+<title>std::vector&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt;, std::allocator&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt; &gt; &gt;::begin (37 faults, 1.50%)</title><rect x="1428.2" y="885" width="26.8" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="1431.21" y="895.5" >s..</text>
+</g>
+<g >
+<title>_mi_malloc_generic (1 faults, 0.04%)</title><rect x="1720.5" y="229" width="0.8" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="1723.54" y="239.5" ></text>
+</g>
+<g >
+<title>memcpy (29 faults, 1.18%)</title><rect x="1642.4" y="325" width="21.0" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1645.39" y="335.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_singleton_alloc (1 faults, 0.04%)</title><rect x="1719.1" y="133" width="0.7" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1722.09" y="143.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Array,  (188 faults, 7.64%)</title><rect x="1500.6" y="693" width="136.0" height="15.0" fill="rgb(0,220,127)" rx="2" ry="2" />
+<text  x="1503.57" y="703.5" >std::__shared_ptr..</text>
+</g>
+<g >
+<title>ZSTD_compress (57 faults, 2.32%)</title><rect x="1455.0" y="693" width="41.2" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1457.98" y="703.5" >ZST..</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;graphar::Status::State, std::default_delete&lt;graphar::Status::State&gt; &gt;::unique_ptr (500 faults, 20.33%)</title><rect x="1428.2" y="1445" width="361.8" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1431.21" y="1455.5" >std::unique_ptr&lt;graphar::Status::State, std::defa..</text>
+</g>
+<g >
+<title>arrow::Status::Status (997 faults, 40.53%)</title><rect x="10.0" y="1381" width="721.4" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="13.00" y="1391.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::WritePath (400 faults, 16.26%)</title><rect x="1500.6" y="837" width="289.4" height="15.0" fill="rgb(0,222,138)" rx="2" ry="2" />
+<text  x="1503.57" y="847.5" >parquet::arrow::(anonymous namespace):..</text>
+</g>
+<g >
+<title>__invoke_impl&lt;arrow::Status, parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write (212 faults, 8.62%)</title><rect x="1636.6" y="773" width="153.4" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1639.60" y="783.5" >__invoke_impl&lt;arrow..</text>
+</g>
+<g >
+<title>memcpy (963 faults, 39.15%)</title><rect x="731.4" y="1397" width="696.8" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="734.41" y="1407.5" >memcpy</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1635.9" y="309" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1638.88" y="319.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (33 faults, 1.34%)</title><rect x="1431.1" y="613" width="23.9" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1434.11" y="623.5" >_..</text>
+</g>
+<g >
+<title>all (2,460 faults, 100%)</title><rect x="10.0" y="1797" width="1780.0" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="13.00" y="1807.5" ></text>
+</g>
+<g >
+<title>arrow::NumericBuilder&lt;arrow::Int64Type&gt;::Resize (997 faults, 40.53%)</title><rect x="10.0" y="1429" width="721.4" height="15.0" fill="rgb(0,218,117)" rx="2" ry="2" />
+<text  x="13.00" y="1439.5" >arrow::NumericBuilder&lt;arrow::Int64Type&gt;::Resize</text>
+</g>
+<g >
+<title>operator (188 faults, 7.64%)</title><rect x="1500.6" y="725" width="136.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1503.57" y="735.5" >operator</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (57 faults, 2.32%)</title><rect x="1455.0" y="677" width="41.2" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1457.98" y="687.5" >ZST..</text>
+</g>
+<g >
+<title>_mi_memset_aligned (1 faults, 0.04%)</title><rect x="1719.1" y="85" width="0.7" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1722.09" y="95.5" ></text>
+</g>
+<g >
+<title>arrow::Status arrow::internal::ScalarMemoTable&lt;long, arrow::internal::HashTable&gt;::GetOrInsert&lt;long const&amp;, parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (187 faults, 7.60%)</title><rect x="1501.3" y="453" width="135.3" height="15.0" fill="rgb(0,236,195)" rx="2" ry="2" />
+<text  x="1504.29" y="463.5" >arrow::Status arr..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (171 faults, 6.95%)</title><rect x="1636.6" y="581" width="123.7" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="591.5" >parquet::TypedC..</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (3 faults, 0.12%)</title><rect x="1717.6" y="357" width="2.2" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1720.64" y="367.5" ></text>
+</g>
+<g >
+<title>ResizePoolBuffer&lt;std::unique_ptr&lt;arrow::ResizableBuffer&gt;, std::unique_ptr&lt;arrow::PoolBuffer&gt; &gt; (1 faults, 0.04%)</title><rect x="1640.2" y="325" width="0.7" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="1643.22" y="335.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress (35 faults, 1.42%)</title><rect x="1429.7" y="709" width="25.3" height="15.0" fill="rgb(0,209,79)" rx="2" ry="2" />
+<text  x="1432.66" y="719.5" >a..</text>
+</g>
+<g >
+<title>std::function&lt;bool  (2,460 faults, 100.00%)</title><rect x="10.0" y="1589" width="1780.0" height="15.0" fill="rgb(0,231,175)" rx="2" ry="2" />
+<text  x="13.00" y="1599.5" >std::function&lt;bool </text>
+</g>
+<g >
+<title>mi_page_fresh_alloc (1 faults, 0.04%)</title><rect x="1720.5" y="181" width="0.8" height="15.0" fill="rgb(0,216,109)" rx="2" ry="2" />
+<text  x="1723.54" y="191.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (997 faults, 40.53%)</title><rect x="10.0" y="1269" width="721.4" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="13.00" y="1279.5" >__memmove_avx512_unaligned_erms</text>
+</g>
+<g >
+<title>ReallocateAligned (1 faults, 0.04%)</title><rect x="1789.3" y="245" width="0.7" height="15.0" fill="rgb(0,239,206)" rx="2" ry="2" />
+<text  x="1792.28" y="255.5" ></text>
+</g>
+<g >
+<title>mi_huge_page_alloc (1 faults, 0.04%)</title><rect x="1641.7" y="149" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1644.67" y="159.5" ></text>
+</g>
+<g >
+<title>ReallocateAligned (997 faults, 40.53%)</title><rect x="10.0" y="1285" width="721.4" height="15.0" fill="rgb(0,239,206)" rx="2" ry="2" />
+<text  x="13.00" y="1295.5" >ReallocateAligned</text>
+</g>
+<g >
+<title>~ArrowColumnWriterV2 (500 faults, 20.33%)</title><rect x="1428.2" y="965" width="361.8" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="1431.21" y="975.5" >~ArrowColumnWriterV2</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;arrow::Status  (212 faults, 8.62%)</title><rect x="1636.6" y="805" width="153.4" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1639.60" y="815.5" >std::_Function_hand..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (35 faults, 1.42%)</title><rect x="1429.7" y="629" width="25.3" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1432.66" y="639.5" >[..</text>
+</g>
+<g >
+<title>_mi_memzero_aligned (1 faults, 0.04%)</title><rect x="1640.2" y="101" width="0.7" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1643.22" y="111.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 faults, 0.20%)</title><rect x="1636.6" y="261" width="3.6" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1639.60" y="271.5" ></text>
+</g>
+<g >
+<title>ResizePoolBuffer&lt;std::unique_ptr&lt;arrow::ResizableBuffer&gt;, std::unique_ptr&lt;arrow::PoolBuffer&gt; &gt; (1 faults, 0.04%)</title><rect x="1641.7" y="309" width="0.7" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="1644.67" y="319.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::unique_ptr&lt;arrow::ResizableBuffer, std::default_delete&lt;arrow::ResizableBuffer&gt; &gt; &gt;::ok (3 faults, 0.12%)</title><rect x="1717.6" y="389" width="2.2" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="1720.64" y="399.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::UnsafeAppend (963 faults, 39.15%)</title><rect x="731.4" y="1413" width="696.8" height="15.0" fill="rgb(0,216,110)" rx="2" ry="2" />
+<text  x="734.41" y="1423.5" >arrow::BufferBuilder::UnsafeAppend</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (5 faults, 0.20%)</title><rect x="1636.6" y="421" width="3.6" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1639.60" y="431.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (40 faults, 1.63%)</title><rect x="1760.3" y="389" width="29.0" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1763.33" y="399.5" >__..</text>
+</g>
+<g >
+<title>__memset_avx512_unaligned_erms (186 faults, 7.56%)</title><rect x="1501.3" y="421" width="134.6" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1504.29" y="431.5" >__memset_avx512_u..</text>
+</g>
+<g >
+<title>parquet::WriterProperties::data_page_version (32 faults, 1.30%)</title><rect x="1640.9" y="485" width="23.2" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="1643.94" y="495.5" >p..</text>
+</g>
+<g >
+<title>graphar::VertexPropertyWriter::AddIndexColumn (1,960 faults, 79.67%)</title><rect x="10.0" y="1477" width="1418.2" height="15.0" fill="rgb(0,227,157)" rx="2" ry="2" />
+<text  x="13.00" y="1487.5" >graphar::VertexPropertyWriter::AddIndexColumn</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1641.7" y="293" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1644.67" y="303.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage (165 faults, 6.71%)</title><rect x="1640.9" y="501" width="119.4" height="15.0" fill="rgb(0,230,171)" rx="2" ry="2" />
+<text  x="1643.94" y="511.5" >parquet::Colum..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (3 faults, 0.12%)</title><rect x="1638.0" y="229" width="2.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1641.05" y="239.5" ></text>
+</g>
+<g >
+<title>std::_Tuple_impl&lt;0ul, graphar::Status::State*, std::default_delete&lt;graphar::Status::State&gt; &gt;::_Tuple_impl (500 faults, 20.33%)</title><rect x="1428.2" y="1381" width="361.8" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="1431.21" y="1391.5" >std::_Tuple_impl&lt;0ul, graphar::Status::State*, st..</text>
+</g>
+<g >
+<title>memcpy (1 faults, 0.04%)</title><rect x="1663.4" y="293" width="0.7" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1666.37" y="303.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1635.9" y="389" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1638.88" y="399.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_alloc_fresh (1 faults, 0.04%)</title><rect x="1635.9" y="133" width="0.7" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1638.88" y="143.5" ></text>
+</g>
+<g >
+<title>operator (2,460 faults, 100.00%)</title><rect x="10.0" y="1701" width="1780.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="13.00" y="1711.5" >operator</text>
+</g>
+<g >
+<title>mi_huge_page_alloc (1 faults, 0.04%)</title><rect x="1635.9" y="181" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1638.88" y="191.5" ></text>
+</g>
+<g >
+<title>memset (1 faults, 0.04%)</title><rect x="1719.8" y="133" width="0.7" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1722.81" y="143.5" ></text>
+</g>
+<g >
+<title>parquet::WriterProperties::memory_pool (165 faults, 6.71%)</title><rect x="1640.9" y="565" width="119.4" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="1643.94" y="575.5" >parquet::Write..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Allocate (1 faults, 0.04%)</title><rect x="1635.9" y="261" width="0.7" height="15.0" fill="rgb(0,224,146)" rx="2" ry="2" />
+<text  x="1638.88" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::util::RleBitPackedEncoder::Put (1 faults, 0.04%)</title><rect x="1663.4" y="357" width="0.7" height="15.0" fill="rgb(0,208,75)" rx="2" ry="2" />
+<text  x="1666.37" y="367.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1789.3" y="293" width="0.7" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1792.28" y="303.5" ></text>
+</g>
+<g >
+<title>mi_find_page (1 faults, 0.04%)</title><rect x="1719.1" y="181" width="0.7" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1722.09" y="191.5" ></text>
+</g>
+<g >
+<title>DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (212 faults, 8.62%)</title><rect x="1636.6" y="645" width="153.4" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1639.60" y="655.5" >DoInBatches&lt;parquet..</text>
+</g>
+<g >
+<title>_mi_memset_aligned (1 faults, 0.04%)</title><rect x="1720.5" y="117" width="0.8" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1723.54" y="127.5" ></text>
+</g>
+<g >
+<title>AllocateAligned (1 faults, 0.04%)</title><rect x="1641.7" y="213" width="0.7" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1644.67" y="223.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::WriteTable (500 faults, 20.33%)</title><rect x="1428.2" y="1141" width="361.8" height="15.0" fill="rgb(0,209,82)" rx="2" ry="2" />
+<text  x="1431.21" y="1151.5" >parquet::arrow::WriteTable</text>
+</g>
+<g >
+<title>arrow::internal::HashTable&lt;arrow::internal::ScalarMemoTable&lt;long, arrow::internal::HashTable&gt;::Payload&gt;::Upsize (1 faults, 0.04%)</title><rect x="1635.9" y="421" width="0.7" height="15.0" fill="rgb(0,203,56)" rx="2" ry="2" />
+<text  x="1638.88" y="431.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (57 faults, 2.32%)</title><rect x="1455.0" y="757" width="41.2" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1457.98" y="767.5" >std..</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Array&gt;::~shared_ptr (212 faults, 8.62%)</title><rect x="1636.6" y="741" width="153.4" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="1639.60" y="751.5" >std::shared_ptr&lt;arr..</text>
+</g>
+<g >
+<title>_mi_malloc_generic (1 faults, 0.04%)</title><rect x="1640.2" y="197" width="0.7" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="1643.22" y="207.5" ></text>
+</g>
+<g >
+<title>std::__uniq_ptr_impl&lt;graphar::Status::State, std::default_delete&lt;graphar::Status::State&gt; &gt;::__uniq_ptr_impl (500 faults, 20.33%)</title><rect x="1428.2" y="1413" width="361.8" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="1431.21" y="1423.5" >std::__uniq_ptr_impl&lt;graphar::Status::State, std:..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress (57 faults, 2.32%)</title><rect x="1455.0" y="709" width="41.2" height="15.0" fill="rgb(0,209,79)" rx="2" ry="2" />
+<text  x="1457.98" y="719.5" >arr..</text>
+</g>
+<g >
+<title>arrow::bit_util::BitWriter::PutValue (1 faults, 0.04%)</title><rect x="1663.4" y="309" width="0.7" height="15.0" fill="rgb(0,230,171)" rx="2" ry="2" />
+<text  x="1666.37" y="319.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage (37 faults, 1.50%)</title><rect x="1428.2" y="853" width="26.8" height="15.0" fill="rgb(0,230,171)" rx="2" ry="2" />
+<text  x="1431.21" y="863.5" >p..</text>
+</g>
+<g >
+<title>bench (2,460 faults, 100.00%)</title><rect x="10.0" y="1781" width="1780.0" height="15.0" fill="rgb(0,191,4)" rx="2" ry="2" />
+<text  x="13.00" y="1791.5" >bench</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages (37 faults, 1.50%)</title><rect x="1428.2" y="901" width="26.8" height="15.0" fill="rgb(0,192,9)" rx="2" ry="2" />
+<text  x="1431.21" y="911.5" >p..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (3 faults, 0.12%)</title><rect x="1638.0" y="213" width="2.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1641.05" y="223.5" ></text>
+</g>
+<g >
+<title>VisitStatus&lt;parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (41 faults, 1.67%)</title><rect x="1760.3" y="517" width="29.7" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1763.33" y="527.5" >Vi..</text>
+</g>
+<g >
+<title>_mi_memset_aligned (1 faults, 0.04%)</title><rect x="1641.7" y="69" width="0.7" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1644.67" y="79.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::ChunkedArray&gt;::~shared_ptr (500 faults, 20.33%)</title><rect x="1428.2" y="1061" width="361.8" height="15.0" fill="rgb(0,214,104)" rx="2" ry="2" />
+<text  x="1431.21" y="1071.5" >std::shared_ptr&lt;arrow::ChunkedArray&gt;::~shared_ptr</text>
+</g>
+<g >
+<title>std::vector&lt;std::unique_ptr&lt;parquet::arrow::MultipathLevelBuilder, std::default_delete&lt;parquet::arrow::MultipathLevelBuilder&gt; &gt;, std::allocator&lt;std::unique_ptr&lt;parquet::arrow::MultipathLevelBuilder, std::default_delete&lt;parquet::arrow::MultipathLevelBuilder&gt; &gt; &gt; &gt;::~vector (500 faults, 20.33%)</title><rect x="1428.2" y="949" width="361.8" height="15.0" fill="rgb(0,219,124)" rx="2" ry="2" />
+<text  x="1431.21" y="959.5" >std::vector&lt;std::unique_ptr&lt;parquet::arrow::Multi..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate (1 faults, 0.04%)</title><rect x="1719.8" y="341" width="0.7" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="1722.81" y="351.5" ></text>
+</g>
+<g >
+<title>memset (1 faults, 0.04%)</title><rect x="1641.7" y="37" width="0.7" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1644.67" y="47.5" ></text>
+</g>
+<g >
+<title>_mi_memset (1 faults, 0.04%)</title><rect x="1720.5" y="101" width="0.8" height="15.0" fill="rgb(0,233,182)" rx="2" ry="2" />
+<text  x="1723.54" y="111.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::ResizableBuffer,  (30 faults, 1.22%)</title><rect x="1642.4" y="437" width="21.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1645.39" y="447.5" >s..</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (57 faults, 2.32%)</title><rect x="1455.0" y="853" width="41.2" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1457.98" y="863.5" >std..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (50 faults, 2.03%)</title><rect x="1460.0" y="613" width="36.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1463.05" y="623.5" >[li..</text>
+</g>
+<g >
+<title>mi_find_page (1 faults, 0.04%)</title><rect x="1640.2" y="181" width="0.7" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1643.22" y="191.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::ResizableBuffer,  (1 faults, 0.04%)</title><rect x="1640.2" y="421" width="0.7" height="15.0" fill="rgb(0,231,173)" rx="2" ry="2" />
+<text  x="1643.22" y="431.5" ></text>
+</g>
+<g >
+<title>_mi_memzero_aligned (1 faults, 0.04%)</title><rect x="1641.7" y="85" width="0.7" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1644.67" y="95.5" ></text>
+</g>
+<g >
+<title>num_entries (2 faults, 0.08%)</title><rect x="1640.9" y="405" width="1.5" height="15.0" fill="rgb(0,191,7)" rx="2" ry="2" />
+<text  x="1643.94" y="415.5" ></text>
+</g>
+<g >
+<title>ReallocateAligned (1 faults, 0.04%)</title><rect x="1720.5" y="277" width="0.8" height="15.0" fill="rgb(0,239,206)" rx="2" ry="2" />
+<text  x="1723.54" y="287.5" ></text>
+</g>
+<g >
+<title>std::enable_if&lt;std::__sp_compatible_with&lt;arrow::ResizableBuffer*, arrow::Buffer*&gt;::value, std::__shared_ptr&lt;arrow::Buffer,  (35 faults, 1.42%)</title><rect x="1429.7" y="757" width="25.3" height="15.0" fill="rgb(0,230,168)" rx="2" ry="2" />
+<text  x="1432.66" y="767.5" >s..</text>
+</g>
+<g >
+<title>_mi_memset (1 faults, 0.04%)</title><rect x="1640.2" y="69" width="0.7" height="15.0" fill="rgb(0,233,182)" rx="2" ry="2" />
+<text  x="1643.22" y="79.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::TypedStatistics&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="485" width="136.0" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="1503.57" y="495.5" >std::__shared_ptr..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (35 faults, 1.42%)</title><rect x="1429.7" y="661" width="25.3" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1432.66" y="671.5" >[..</text>
+</g>
+<g >
+<title>AllocateAligned (1 faults, 0.04%)</title><rect x="1719.1" y="229" width="0.7" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1722.09" y="239.5" ></text>
+</g>
+<g >
+<title>clone3 (2,460 faults, 100.00%)</title><rect x="10.0" y="1765" width="1780.0" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="13.00" y="1775.5" >clone3</text>
+</g>
+<g >
+<title>ResizePoolBuffer&lt;std::unique_ptr&lt;arrow::ResizableBuffer&gt;, std::unique_ptr&lt;arrow::PoolBuffer&gt; &gt; (1 faults, 0.04%)</title><rect x="1719.1" y="325" width="0.7" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="1722.09" y="335.5" ></text>
+</g>
+<g >
+<title>__invoke_impl&lt;arrow::Status, parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write (188 faults, 7.64%)</title><rect x="1500.6" y="741" width="136.0" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1503.57" y="751.5" >__invoke_impl&lt;arr..</text>
+</g>
+<g >
+<title>sysmalloc (3 faults, 0.12%)</title><rect x="1457.9" y="581" width="2.1" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="1460.88" y="591.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::ResizableBuffer&gt;::shared_ptr&lt;arrow::ResizableBuffer&gt; (1 faults, 0.04%)</title><rect x="1640.2" y="437" width="0.7" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1643.22" y="447.5" ></text>
+</g>
+<g >
+<title>arrow::NumericBuilder&lt;arrow::Int64Type&gt;::UnsafeAppend (963 faults, 39.15%)</title><rect x="731.4" y="1445" width="696.8" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="734.41" y="1455.5" >arrow::NumericBuilder&lt;arrow::Int64Type&gt;::UnsafeAppend</text>
+</g>
+<g >
+<title>memset (1 faults, 0.04%)</title><rect x="1640.2" y="53" width="0.7" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1643.22" y="63.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress (57 faults, 2.32%)</title><rect x="1455.0" y="741" width="41.2" height="15.0" fill="rgb(0,204,62)" rx="2" ry="2" />
+<text  x="1457.98" y="751.5" >par..</text>
+</g>
+<g >
+<title>ResizePoolBuffer&lt;std::unique_ptr&lt;arrow::ResizableBuffer&gt;, std::unique_ptr&lt;arrow::PoolBuffer&gt; &gt; (1 faults, 0.04%)</title><rect x="1635.9" y="341" width="0.7" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="1638.88" y="351.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (133 faults, 5.41%)</title><rect x="1664.1" y="469" width="96.2" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1667.10" y="479.5" >std::__shar..</text>
+</g>
+<g >
+<title>mi_arenas_page_alloc_fresh (1 faults, 0.04%)</title><rect x="1719.8" y="197" width="0.7" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1722.81" y="207.5" ></text>
+</g>
+<g >
+<title>std::_Function_handler&lt;std::function&lt;bool  (2,460 faults, 100.00%)</title><rect x="10.0" y="1573" width="1780.0" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="13.00" y="1583.5" >std::_Function_handler&lt;std::function&lt;bool </text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (212 faults, 8.62%)</title><rect x="1636.6" y="693" width="153.4" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="703.5" >parquet::TypedColum..</text>
+</g>
+<g >
+<title>mi_find_page (1 faults, 0.04%)</title><rect x="1641.7" y="165" width="0.7" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1644.67" y="175.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (997 faults, 40.53%)</title><rect x="10.0" y="1349" width="721.4" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="13.00" y="1359.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>parquet::arrow::MultipathLevelBuilderImpl::Write (400 faults, 16.26%)</title><rect x="1500.6" y="885" width="289.4" height="15.0" fill="rgb(0,217,114)" rx="2" ry="2" />
+<text  x="1503.57" y="895.5" >parquet::arrow::MultipathLevelBuilderI..</text>
+</g>
+<g >
+<title>std::vector&lt;std::function&lt;bool  (2,460 faults, 100.00%)</title><rect x="10.0" y="1605" width="1780.0" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="13.00" y="1615.5" >std::vector&lt;std::function&lt;bool </text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1719.1" y="277" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1722.09" y="287.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteColumnChunk (500 faults, 20.33%)</title><rect x="1428.2" y="1013" width="361.8" height="15.0" fill="rgb(0,239,209)" rx="2" ry="2" />
+<text  x="1431.21" y="1023.5" >parquet::arrow::FileWriterImpl::WriteColumnChunk</text>
+</g>
+<g >
+<title>measure (2,460 faults, 100.00%)</title><rect x="10.0" y="1621" width="1780.0" height="15.0" fill="rgb(0,227,158)" rx="2" ry="2" />
+<text  x="13.00" y="1631.5" >measure</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1719.8" y="405" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1722.81" y="415.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1789.3" y="309" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1792.28" y="319.5" ></text>
+</g>
+<g >
+<title>std::_Function_base::~_Function_base (400 faults, 16.26%)</title><rect x="1500.6" y="853" width="289.4" height="15.0" fill="rgb(0,206,67)" rx="2" ry="2" />
+<text  x="1503.57" y="863.5" >std::_Function_base::~_Function_base</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (2 faults, 0.08%)</title><rect x="1428.2" y="693" width="1.5" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1431.21" y="703.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (6 faults, 0.24%)</title><rect x="1636.6" y="501" width="4.3" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1639.60" y="511.5" ></text>
+</g>
+<g >
+<title>parquet::Page::~Page (57 faults, 2.32%)</title><rect x="1455.0" y="869" width="41.2" height="15.0" fill="rgb(0,239,207)" rx="2" ry="2" />
+<text  x="1457.98" y="879.5" >par..</text>
+</g>
+<g >
+<title>mi_huge_page_alloc (1 faults, 0.04%)</title><rect x="1719.8" y="245" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1722.81" y="255.5" ></text>
+</g>
+<g >
+<title>_mi_memset_aligned (1 faults, 0.04%)</title><rect x="1719.8" y="165" width="0.7" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1722.81" y="175.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (5 faults, 0.20%)</title><rect x="1636.6" y="389" width="3.6" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1639.60" y="399.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::WriteDictionaryPage (6 faults, 0.24%)</title><rect x="1636.6" y="469" width="4.3" height="15.0" fill="rgb(0,210,85)" rx="2" ry="2" />
+<text  x="1639.60" y="479.5" ></text>
+</g>
+<g >
+<title>Bench::WriteVertices (2,460 faults, 100.00%)</title><rect x="10.0" y="1509" width="1780.0" height="15.0" fill="rgb(0,213,96)" rx="2" ry="2" />
+<text  x="13.00" y="1519.5" >Bench::WriteVertices</text>
+</g>
+<g >
+<title>arrow::util::RleBitPackedEncoder::FlushLiteralRun (1 faults, 0.04%)</title><rect x="1663.4" y="325" width="0.7" height="15.0" fill="rgb(0,231,175)" rx="2" ry="2" />
+<text  x="1666.37" y="335.5" ></text>
+</g>
+<g >
+<title> (41 faults, 1.67%)</title><rect x="1760.3" y="597" width="29.7" height="15.0" fill="rgb(0,217,117)" rx="2" ry="2" />
+<text  x="1763.33" y="607.5" ></text>
+</g>
+<g >
+<title>std::_Tuple_impl&lt;0ul, graphar::Status::State*, std::default_delete&lt;graphar::Status::State&gt; &gt;::_Tuple_impl (500 faults, 20.33%)</title><rect x="1428.2" y="1253" width="361.8" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="1431.21" y="1263.5" >std::_Tuple_impl&lt;0ul, graphar::Status::State*, st..</text>
+</g>
+<g >
+<title>graphar::Status::Status (500 faults, 20.33%)</title><rect x="1428.2" y="1461" width="361.8" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1431.21" y="1471.5" >graphar::Status::Status</text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (41 faults, 1.67%)</title><rect x="1760.3" y="469" width="29.7" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="1763.33" y="479.5" >pa..</text>
+</g>
+<g >
+<title>_int_malloc (3 faults, 0.12%)</title><rect x="1457.9" y="597" width="2.1" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="1460.88" y="607.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_alloc_fresh (1 faults, 0.04%)</title><rect x="1719.1" y="117" width="0.7" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1722.09" y="127.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_alloc_fresh (1 faults, 0.04%)</title><rect x="1720.5" y="149" width="0.8" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1723.54" y="159.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (2 faults, 0.08%)</title><rect x="1429.7" y="613" width="1.4" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1432.66" y="623.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="661" width="136.0" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1503.57" y="671.5" >parquet::TypedCol..</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (6 faults, 0.24%)</title><rect x="1636.6" y="517" width="4.3" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1639.60" y="527.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_alloc_fresh (1 faults, 0.04%)</title><rect x="1640.2" y="117" width="0.7" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1643.22" y="127.5" ></text>
+</g>
+<g >
+<title>arrow::Status::OK (188 faults, 7.64%)</title><rect x="1500.6" y="613" width="136.0" height="15.0" fill="rgb(0,209,82)" rx="2" ry="2" />
+<text  x="1503.57" y="623.5" >arrow::Status::OK</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (7 faults, 0.28%)</title><rect x="1721.3" y="277" width="5.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1724.26" y="287.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (35 faults, 1.42%)</title><rect x="1429.7" y="725" width="25.3" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1432.66" y="735.5" >a..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1719.8" y="373" width="0.7" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1722.81" y="383.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::io::OutputStream&gt;::~shared_ptr (500 faults, 20.33%)</title><rect x="1428.2" y="1189" width="361.8" height="15.0" fill="rgb(0,232,179)" rx="2" ry="2" />
+<text  x="1431.21" y="1199.5" >std::shared_ptr&lt;arrow::io::OutputStream&gt;::~shared..</text>
+</g>
+<g >
+<title>__invoke_r&lt;arrow::Status, parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write (212 faults, 8.62%)</title><rect x="1636.6" y="789" width="153.4" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="1639.60" y="799.5" >__invoke_r&lt;arrow::S..</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1640.2" y="277" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1643.22" y="287.5" ></text>
+</g>
+<g >
+<title>mi_find_page (1 faults, 0.04%)</title><rect x="1635.9" y="197" width="0.7" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1638.88" y="207.5" ></text>
+</g>
+<g >
+<title>std::__uniq_ptr_data&lt;graphar::Status::State, std::default_delete&lt;graphar::Status::State&gt;, true, true&gt;::__uniq_ptr_data (500 faults, 20.33%)</title><rect x="1428.2" y="1301" width="361.8" height="15.0" fill="rgb(0,192,10)" rx="2" ry="2" />
+<text  x="1431.21" y="1311.5" >std::__uniq_ptr_data&lt;graphar::Status::State, std:..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::ChunkedArray,  (500 faults, 20.33%)</title><rect x="1428.2" y="1045" width="361.8" height="15.0" fill="rgb(0,209,82)" rx="2" ry="2" />
+<text  x="1431.21" y="1055.5" >std::__shared_ptr&lt;arrow::ChunkedArray, </text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (50 faults, 2.03%)</title><rect x="1460.0" y="597" width="36.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1463.05" y="607.5" >[li..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (212 faults, 8.62%)</title><rect x="1636.6" y="629" width="153.4" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1639.60" y="639.5" >parquet::TypedColum..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate (1 faults, 0.04%)</title><rect x="1720.5" y="293" width="0.8" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="1723.54" y="303.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (41 faults, 1.67%)</title><rect x="1760.3" y="405" width="29.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1763.33" y="415.5" >ar..</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (1 faults, 0.04%)</title><rect x="1640.2" y="357" width="0.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1643.22" y="367.5" ></text>
+</g>
+<g >
+<title>malloc (7 faults, 0.28%)</title><rect x="1721.3" y="261" width="5.0" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1724.26" y="271.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::Close (100 faults, 4.07%)</title><rect x="1428.2" y="917" width="72.4" height="15.0" fill="rgb(0,203,54)" rx="2" ry="2" />
+<text  x="1431.21" y="927.5" >parquet:..</text>
+</g>
+<g >
+<title>_mi_memset (1 faults, 0.04%)</title><rect x="1635.9" y="85" width="0.7" height="15.0" fill="rgb(0,233,182)" rx="2" ry="2" />
+<text  x="1638.88" y="95.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 faults, 0.20%)</title><rect x="1636.6" y="325" width="3.6" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1639.60" y="335.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (5 faults, 0.20%)</title><rect x="1636.6" y="453" width="3.6" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1639.60" y="463.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr_access&lt;arrow::Array,  (41 faults, 1.67%)</title><rect x="1760.3" y="613" width="29.7" height="15.0" fill="rgb(0,212,95)" rx="2" ry="2" />
+<text  x="1763.33" y="623.5" >st..</text>
+</g>
+<g >
+<title>_mi_memset_aligned (1 faults, 0.04%)</title><rect x="1635.9" y="101" width="0.7" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1638.88" y="111.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize (1 faults, 0.04%)</title><rect x="1789.3" y="357" width="0.7" height="15.0" fill="rgb(0,238,205)" rx="2" ry="2" />
+<text  x="1792.28" y="367.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (3 faults, 0.12%)</title><rect x="1758.2" y="261" width="2.1" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1761.16" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::Buffer::CopySlice (3 faults, 0.12%)</title><rect x="1717.6" y="405" width="2.2" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="1720.64" y="415.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (2 faults, 0.08%)</title><rect x="1428.2" y="805" width="1.5" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="1431.21" y="815.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_singleton_alloc (1 faults, 0.04%)</title><rect x="1641.7" y="117" width="0.7" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1644.67" y="127.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress (5 faults, 0.20%)</title><rect x="1636.6" y="405" width="3.6" height="15.0" fill="rgb(0,204,62)" rx="2" ry="2" />
+<text  x="1639.60" y="415.5" ></text>
+</g>
+<g >
+<title>graphar::VertexPropertyWriter::WriteTable (2,460 faults, 100.00%)</title><rect x="10.0" y="1493" width="1780.0" height="15.0" fill="rgb(0,232,176)" rx="2" ry="2" />
+<text  x="13.00" y="1503.5" >graphar::VertexPropertyWriter::WriteTable</text>
+</g>
+<g >
+<title>graphar::FileSystem::WriteTableToFile (500 faults, 20.33%)</title><rect x="1428.2" y="1205" width="361.8" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="1431.21" y="1215.5" >graphar::FileSystem::WriteTableToFile</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;parquet::arrow::ElementRange, std::allocator&lt;parquet::arrow::ElementRange&gt; &gt;::~_Vector_base (188 faults, 7.64%)</title><rect x="1500.6" y="789" width="136.0" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="1503.57" y="799.5" >std::_Vector_base..</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;graphar::Status::State, std::default_delete&lt;graphar::Status::State&gt; &gt;::unique_ptr (500 faults, 20.33%)</title><rect x="1428.2" y="1317" width="361.8" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1431.21" y="1327.5" >std::unique_ptr&lt;graphar::Status::State, std::defa..</text>
+</g>
+<g >
+<title>bool std::operator!=&lt;parquet::TypedStatistics&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="501" width="136.0" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="1503.57" y="511.5" >bool std::operato..</text>
+</g>
+<g >
+<title>ZSTD_compress_usingDict (7 faults, 0.28%)</title><rect x="1721.3" y="309" width="5.0" height="15.0" fill="rgb(0,203,56)" rx="2" ry="2" />
+<text  x="1724.26" y="319.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (35 faults, 1.42%)</title><rect x="1429.7" y="645" width="25.3" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1432.66" y="655.5" >[..</text>
+</g>
+<g >
+<title>_mi_memzero_aligned (1 faults, 0.04%)</title><rect x="1720.5" y="133" width="0.8" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1723.54" y="143.5" ></text>
+</g>
+<g >
+<title>mi_page_fresh_alloc (1 faults, 0.04%)</title><rect x="1641.7" y="133" width="0.7" height="15.0" fill="rgb(0,216,109)" rx="2" ry="2" />
+<text  x="1644.67" y="143.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (2 faults, 0.08%)</title><rect x="1429.7" y="597" width="1.4" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1432.66" y="607.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1640.2" y="261" width="0.7" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1643.22" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1789.3" y="373" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1792.28" y="383.5" ></text>
+</g>
+<g >
+<title>parquet::WriterProperties::data_page_version (2 faults, 0.08%)</title><rect x="1428.2" y="837" width="1.5" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="1431.21" y="847.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1640.2" y="293" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1643.22" y="303.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (7 faults, 0.28%)</title><rect x="1455.0" y="645" width="5.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1457.98" y="655.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (6 faults, 0.24%)</title><rect x="1496.2" y="869" width="4.4" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1499.23" y="879.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_singleton_alloc (1 faults, 0.04%)</title><rect x="1635.9" y="149" width="0.7" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1638.88" y="159.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Allocate (1 faults, 0.04%)</title><rect x="1719.1" y="245" width="0.7" height="15.0" fill="rgb(0,224,146)" rx="2" ry="2" />
+<text  x="1722.09" y="255.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (35 faults, 1.42%)</title><rect x="1429.7" y="837" width="25.3" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1432.66" y="847.5" >s..</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (35 faults, 1.42%)</title><rect x="1429.7" y="805" width="25.3" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1432.66" y="815.5" >s..</text>
+</g>
+<g >
+<title>AllocateAligned (1 faults, 0.04%)</title><rect x="1635.9" y="245" width="0.7" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1638.88" y="255.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="629" width="136.0" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1503.57" y="639.5" >parquet::TypedCol..</text>
+</g>
+<g >
+<title>_mi_memset_aligned (1 faults, 0.04%)</title><rect x="1640.2" y="85" width="0.7" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1643.22" y="95.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (55 faults, 2.24%)</title><rect x="1720.5" y="373" width="39.8" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1723.54" y="383.5" >arr..</text>
+</g>
+<g >
+<title>std::__uniq_ptr_impl&lt;graphar::Status::State, std::default_delete&lt;graphar::Status::State&gt; &gt;::__uniq_ptr_impl (500 faults, 20.33%)</title><rect x="1428.2" y="1285" width="361.8" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="1431.21" y="1295.5" >std::__uniq_ptr_impl&lt;graphar::Status::State, std:..</text>
+</g>
+<g >
+<title>virtual thunk to parquet::(anonymous namespace)::DictEncoderImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="469" width="136.0" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1503.57" y="479.5" >virtual thunk to ..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (32 faults, 1.30%)</title><rect x="1640.9" y="469" width="23.2" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1643.94" y="479.5" >p..</text>
+</g>
+<g >
+<title>__gnu_cxx::__normal_iterator&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt;*, std::vector&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt;, std::allocator&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt; &gt; &gt; &gt;::__normal_iterator (165 faults, 6.71%)</title><rect x="1640.9" y="517" width="119.4" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="1643.94" y="527.5" >__gnu_cxx::__n..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize (1 faults, 0.04%)</title><rect x="1635.9" y="373" width="0.7" height="15.0" fill="rgb(0,238,205)" rx="2" ry="2" />
+<text  x="1638.88" y="383.5" ></text>
+</g>
+<g >
+<title>bit_width (2 faults, 0.08%)</title><rect x="1428.2" y="773" width="1.5" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1431.21" y="783.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt;::~basic_string (500 faults, 20.33%)</title><rect x="1428.2" y="1221" width="361.8" height="15.0" fill="rgb(0,233,184)" rx="2" ry="2" />
+<text  x="1431.21" y="1231.5" >std::__cxx11::basic_string&lt;char, std::char_traits..</text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (44 faults, 1.79%)</title><rect x="1726.3" y="245" width="31.9" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="1729.33" y="255.5" >__..</text>
+</g>
+<g >
+<title>std::enable_if&lt;std::is_assignable&lt;std::__shared_ptr&lt;arrow::Buffer,  (55 faults, 2.24%)</title><rect x="1720.5" y="421" width="39.8" height="15.0" fill="rgb(0,197,29)" rx="2" ry="2" />
+<text  x="1723.54" y="431.5" >std..</text>
+</g>
+<g >
+<title>mi_heap_malloc_zero_aligned_at_overalloc (1 faults, 0.04%)</title><rect x="1641.7" y="197" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1644.67" y="207.5" ></text>
+</g>
+<g >
+<title>bit_width (2 faults, 0.08%)</title><rect x="1640.9" y="421" width="1.5" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1643.94" y="431.5" ></text>
+</g>
+<g >
+<title>graphar::internal::GenericToStatus (500 faults, 20.33%)</title><rect x="1428.2" y="1477" width="361.8" height="15.0" fill="rgb(0,202,54)" rx="2" ry="2" />
+<text  x="1431.21" y="1487.5" >graphar::internal::GenericToStatus</text>
+</g>
+<g >
+<title>ReallocateAligned (1 faults, 0.04%)</title><rect x="1719.8" y="325" width="0.7" height="15.0" fill="rgb(0,239,206)" rx="2" ry="2" />
+<text  x="1722.81" y="335.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write (500 faults, 20.33%)</title><rect x="1428.2" y="933" width="361.8" height="15.0" fill="rgb(0,198,34)" rx="2" ry="2" />
+<text  x="1431.21" y="943.5" >parquet::arrow::(anonymous namespace)::ArrowColum..</text>
+</g>
+<g >
+<title>std::vector&lt;parquet::arrow::ElementRange, std::allocator&lt;parquet::arrow::ElementRange&gt; &gt;::~vector (188 faults, 7.64%)</title><rect x="1500.6" y="805" width="136.0" height="15.0" fill="rgb(0,203,58)" rx="2" ry="2" />
+<text  x="1503.57" y="815.5" >std::vector&lt;parqu..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate (997 faults, 40.53%)</title><rect x="10.0" y="1301" width="721.4" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="13.00" y="1311.5" >arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate</text>
+</g>
+<g >
+<title>mi_page_fresh_alloc (1 faults, 0.04%)</title><rect x="1719.8" y="229" width="0.7" height="15.0" fill="rgb(0,216,109)" rx="2" ry="2" />
+<text  x="1722.81" y="239.5" ></text>
+</g>
+<g >
+<title>mi_arenas_page_alloc_fresh (1 faults, 0.04%)</title><rect x="1641.7" y="101" width="0.7" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1644.67" y="111.5" ></text>
+</g>
+<g >
+<title>__invoke&lt;run (2,460 faults, 100.00%)</title><rect x="10.0" y="1669" width="1780.0" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="13.00" y="1679.5" >__invoke&lt;run</text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="549" width="136.0" height="15.0" fill="rgb(0,226,151)" rx="2" ry="2" />
+<text  x="1503.57" y="559.5" >void parquet::DoI..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress (5 faults, 0.20%)</title><rect x="1636.6" y="373" width="3.6" height="15.0" fill="rgb(0,209,79)" rx="2" ry="2" />
+<text  x="1639.60" y="383.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Allocate (1 faults, 0.04%)</title><rect x="1641.7" y="229" width="0.7" height="15.0" fill="rgb(0,224,146)" rx="2" ry="2" />
+<text  x="1644.67" y="239.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (188 faults, 7.64%)</title><rect x="1500.6" y="677" width="136.0" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1503.57" y="687.5" >std::__shared_cou..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (44 faults, 1.79%)</title><rect x="1726.3" y="261" width="31.9" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1729.33" y="271.5" >[l..</text>
+</g>
+<g >
+<title>graphar::internal::GenericToStatus (500 faults, 20.33%)</title><rect x="1428.2" y="1349" width="361.8" height="15.0" fill="rgb(0,202,54)" rx="2" ry="2" />
+<text  x="1431.21" y="1359.5" >graphar::internal::GenericToStatus</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (35 faults, 1.42%)</title><rect x="1429.7" y="677" width="25.3" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1432.66" y="687.5" >Z..</text>
+</g>
+<g >
+<title>std::tuple&lt;graphar::Status::State*, std::default_delete&lt;graphar::Status::State&gt; &gt;::tuple (500 faults, 20.33%)</title><rect x="1428.2" y="1269" width="361.8" height="15.0" fill="rgb(0,201,47)" rx="2" ry="2" />
+<text  x="1431.21" y="1279.5" >std::tuple&lt;graphar::Status::State*, std::default_..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (47 faults, 1.91%)</title><rect x="1726.3" y="309" width="34.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1729.33" y="319.5" >[l..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1720.5" y="357" width="0.8" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1723.54" y="367.5" ></text>
+</g>
+<g >
+<title>AllocateAligned (1 faults, 0.04%)</title><rect x="1719.8" y="309" width="0.7" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1722.81" y="319.5" ></text>
+</g>
+<g >
+<title>parquet::DictionaryPage::~DictionaryPage (6 faults, 0.24%)</title><rect x="1636.6" y="549" width="4.3" height="15.0" fill="rgb(0,225,148)" rx="2" ry="2" />
+<text  x="1639.60" y="559.5" ></text>
+</g>
+<g >
+<title>__gnu_cxx::__normal_iterator&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt;*, std::vector&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt;, std::allocator&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt; &gt; &gt; &gt;::__normal_iterator (37 faults, 1.50%)</title><rect x="1428.2" y="869" width="26.8" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="1431.21" y="879.5" >_..</text>
+</g>
+<g >
+<title>_mi_malloc_generic (1 faults, 0.04%)</title><rect x="1719.1" y="197" width="0.7" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="1722.09" y="207.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (500 faults, 20.33%)</title><rect x="1428.2" y="1029" width="361.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1431.21" y="1039.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1640.2" y="373" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1643.22" y="383.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Append (1 faults, 0.04%)</title><rect x="1789.3" y="389" width="0.7" height="15.0" fill="rgb(0,206,70)" rx="2" ry="2" />
+<text  x="1792.28" y="399.5" ></text>
+</g>
+<g >
+<title>arrow::bit_util::BitWriter::PutValue (29 faults, 1.18%)</title><rect x="1642.4" y="341" width="21.0" height="15.0" fill="rgb(0,230,171)" rx="2" ry="2" />
+<text  x="1645.39" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1719.1" y="309" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1722.09" y="319.5" ></text>
+</g>
+<g >
+<title>mi_heap_malloc_zero_aligned_at_overalloc (1 faults, 0.04%)</title><rect x="1719.1" y="213" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1722.09" y="223.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1641.7" y="245" width="0.7" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1644.67" y="255.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Array,  (41 faults, 1.67%)</title><rect x="1760.3" y="565" width="29.7" height="15.0" fill="rgb(0,220,127)" rx="2" ry="2" />
+<text  x="1763.33" y="575.5" >st..</text>
+</g>
+<g >
+<title>mi_heap_malloc_zero_aligned_at_overalloc (1 faults, 0.04%)</title><rect x="1719.8" y="293" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1722.81" y="303.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (47 faults, 1.91%)</title><rect x="1726.3" y="293" width="34.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1729.33" y="303.5" >[l..</text>
+</g>
+<g >
+<title>[libstdc++.so.6.0.33] (2,460 faults, 100.00%)</title><rect x="10.0" y="1733" width="1780.0" height="15.0" fill="rgb(0,201,47)" rx="2" ry="2" />
+<text  x="13.00" y="1743.5" >[libstdc++.so.6.0.33]</text>
+</g>
+<g >
+<title>arrow::util::RleBitPackedEncoder::FlushLiteralRun (29 faults, 1.18%)</title><rect x="1642.4" y="357" width="21.0" height="15.0" fill="rgb(0,231,175)" rx="2" ry="2" />
+<text  x="1645.39" y="367.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve (1 faults, 0.04%)</title><rect x="1635.9" y="277" width="0.7" height="15.0" fill="rgb(0,198,36)" rx="2" ry="2" />
+<text  x="1638.88" y="287.5" ></text>
+</g>
+<g >
+<title>memset (1 faults, 0.04%)</title><rect x="1635.9" y="69" width="0.7" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="1638.88" y="79.5" ></text>
+</g>
+<g >
+<title>arrow::Status::ok (3 faults, 0.12%)</title><rect x="1717.6" y="373" width="2.2" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1720.64" y="383.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1789.3" y="277" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1792.28" y="287.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (57 faults, 2.32%)</title><rect x="1455.0" y="821" width="41.2" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1457.98" y="831.5" >std..</text>
+</g>
+<g >
+<title>mi_find_page (1 faults, 0.04%)</title><rect x="1719.8" y="261" width="0.7" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1722.81" y="271.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (5 faults, 0.20%)</title><rect x="1636.6" y="357" width="3.6" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1639.60" y="367.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize (1 faults, 0.04%)</title><rect x="1719.1" y="293" width="0.7" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="1722.09" y="303.5" ></text>
+</g>
+<g >
+<title>__memset_avx512_unaligned_erms (2 faults, 0.08%)</title><rect x="1717.6" y="341" width="1.5" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1720.64" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (1 faults, 0.04%)</title><rect x="1635.9" y="357" width="0.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1638.88" y="367.5" ></text>
+</g>
+<g >
+<title>arrow::internal::HashTable&lt;arrow::internal::ScalarMemoTable&lt;long, arrow::internal::HashTable&gt;::Payload&gt;::UpsizeBuffer (1 faults, 0.04%)</title><rect x="1635.9" y="405" width="0.7" height="15.0" fill="rgb(0,214,103)" rx="2" ry="2" />
+<text  x="1638.88" y="415.5" ></text>
+</g>
+<g >
+<title>graphar::Status::Status (500 faults, 20.33%)</title><rect x="1428.2" y="1333" width="361.8" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="1431.21" y="1343.5" >graphar::Status::Status</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (5 faults, 0.20%)</title><rect x="1636.6" y="293" width="3.6" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1639.60" y="303.5" ></text>
+</g>
+<g >
+<title>operator (500 faults, 20.33%)</title><rect x="1428.2" y="981" width="361.8" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1431.21" y="991.5" >operator</text>
+</g>
+<g >
+<title>arrow::Status::Status (2 faults, 0.08%)</title><rect x="1640.9" y="357" width="1.5" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1643.94" y="367.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (500 faults, 20.33%)</title><rect x="1428.2" y="1157" width="361.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1431.21" y="1167.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>arrow::NumericBuilder&lt;arrow::Int64Type&gt;::Append (1,960 faults, 79.67%)</title><rect x="10.0" y="1461" width="1418.2" height="15.0" fill="rgb(0,236,193)" rx="2" ry="2" />
+<text  x="13.00" y="1471.5" >arrow::NumericBuilder&lt;arrow::Int64Type&gt;::Append</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (57 faults, 2.32%)</title><rect x="1455.0" y="837" width="41.2" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1457.98" y="847.5" >std..</text>
+</g>
+<g >
+<title>arrow::Status::Status (1 faults, 0.04%)</title><rect x="1635.9" y="325" width="0.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1638.88" y="335.5" ></text>
+</g>
+<g >
+<title>_mi_memzero_aligned (1 faults, 0.04%)</title><rect x="1719.8" y="181" width="0.7" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="1722.81" y="191.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (2 faults, 0.08%)</title><rect x="1428.2" y="709" width="1.5" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1431.21" y="719.5" ></text>
+</g>
+<g >
+<title>__invoke_r&lt;std::function&lt;bool (2,460 faults, 100.00%)</title><rect x="10.0" y="1557" width="1780.0" height="15.0" fill="rgb(0,211,90)" rx="2" ry="2" />
+<text  x="13.00" y="1567.5" >__invoke_r&lt;std::function&lt;bool</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (133 faults, 5.41%)</title><rect x="1664.1" y="453" width="96.2" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1667.10" y="463.5" >std::__shar..</text>
+</g>
+<g >
+<title>num_entries (2 faults, 0.08%)</title><rect x="1428.2" y="757" width="1.5" height="15.0" fill="rgb(0,191,7)" rx="2" ry="2" />
+<text  x="1431.21" y="767.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (10 faults, 0.41%)</title><rect x="1489.0" y="581" width="7.2" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1491.99" y="591.5" ></text>
+</g>
+<g >
+<title>parquet::Page::~Page (6 faults, 0.24%)</title><rect x="1636.6" y="533" width="4.3" height="15.0" fill="rgb(0,239,207)" rx="2" ry="2" />
+<text  x="1639.60" y="543.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress (55 faults, 2.24%)</title><rect x="1720.5" y="389" width="39.8" height="15.0" fill="rgb(0,204,62)" rx="2" ry="2" />
+<text  x="1723.54" y="399.5" >par..</text>
+</g>
+<g >
+<title>std::vector&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt;, std::allocator&lt;std::unique_ptr&lt;parquet::DataPage, std::default_delete&lt;parquet::DataPage&gt; &gt; &gt; &gt;::begin (165 faults, 6.71%)</title><rect x="1640.9" y="533" width="119.4" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="1643.94" y="543.5" >std::vector&lt;st..</text>
+</g>
+</g>
+</svg>

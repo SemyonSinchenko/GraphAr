@@ -1,0 +1,43 @@
+Events disabled
+mark,start,2442.731106,rss_kb,88244,hwm_kb,88244
+Events enabled
+mark,stop,2443.132125,rss_kb,88256,hwm_kb,88256
+Events disabled
+mark,start,2443.155729,rss_kb,88256,hwm_kb,88256
+Events enabled
+mark,stop,2443.569795,rss_kb,65940,hwm_kb,87604
+Events disabled
+mark,start,2443.593064,rss_kb,65940,hwm_kb,87604
+Events enabled
+mark,stop,2443.998561,rss_kb,65944,hwm_kb,87604
+Events disabled
+mark,start,2444.022061,rss_kb,65944,hwm_kb,87604
+Events enabled
+mark,stop,2444.430622,rss_kb,65944,hwm_kb,87604
+Events disabled
+mark,start,2444.454076,rss_kb,65944,hwm_kb,87604
+Events enabled
+mark,stop,2444.856802,rss_kb,65948,hwm_kb,87604
+Events disabled
+mark,start,2444.880920,rss_kb,65948,hwm_kb,87604
+Events enabled
+mark,stop,2445.289226,rss_kb,65952,hwm_kb,87604
+Events disabled
+mark,start,2445.314020,rss_kb,65952,hwm_kb,87604
+Events enabled
+mark,stop,2445.719697,rss_kb,65956,hwm_kb,87604
+Events disabled
+mark,start,2445.742677,rss_kb,65956,hwm_kb,87604
+Events enabled
+mark,stop,2446.147575,rss_kb,65956,hwm_kb,87604
+Events disabled
+mark,start,2446.172912,rss_kb,65956,hwm_kb,87604
+Events enabled
+mark,stop,2446.582103,rss_kb,65960,hwm_kb,87604
+Events disabled
+mark,start,2446.606519,rss_kb,65960,hwm_kb,87604
+Events enabled
+mark,stop,2447.013066,rss_kb,65964,hwm_kb,87604
+Events disabled
+[ perf record: Woken up 31 times to write data ]
+[ perf record: Captured and wrote 2.340 MB /home/ubuntu/results/sf1/read_edges/perf.data (11075 samples) ]

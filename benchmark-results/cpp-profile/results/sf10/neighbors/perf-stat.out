@@ -1,0 +1,6 @@
+startup,1798222395144
+mark,start,4075.098204,rss_kb,50820,hwm_kb,50904
+mark,stop,4076.003794,rss_kb,52272,hwm_kb,52272
+arrow_pool,mimalloc,bytes_allocated,1677373760,allocations,6600,max_memory,15877632
+run,0,905476,100,1
+peak_kb,52400

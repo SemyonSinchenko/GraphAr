@@ -1,0 +1,18 @@
+# started on Fri Dec 25 18:27:58 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench read_vertices':
+
+            963.33 msec task-clock                                                            
+               361      context-switches                                                      
+                 0      cpu-migrations                                                        
+              4504      page-faults                                                           
+                 0      major-faults                                                          
+              4504      minor-faults                                                          
+
+       0.999887870 seconds time elapsed
+
+       0.940431000 seconds user
+       0.026151000 seconds sys
+
+

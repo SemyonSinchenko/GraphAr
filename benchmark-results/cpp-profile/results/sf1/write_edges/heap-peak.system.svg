@@ -1,0 +1,1046 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1800" height="934" onload="init(evt)" viewBox="0 0 1800 934" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eef2ee" offset="5%" />
+		<stop stop-color="#e0ffe0" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1800.0" height="934.0" fill="url(#background)"  />
+<text id="title" x="900.00" y="24" >C++ write_edges sf1: heap peak (system pool)</text>
+<text id="details" x="10.00" y="917" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1690.00" y="24" >Search</text>
+<text id="ignorecase" x="1774.00" y="24" >ic</text>
+<text id="matched" x="1690.00" y="917" > </text>
+<g id="frames">
+<g >
+<title>arrow::compute::internal::RegisterVectorRunEndDecode(arrow::compute::FunctionRegistry*)::{lambda(arrow::Type::type)#1}::operator()(arrow::Type::type) const (vector_run_end_encode.cc) (40,472 bytes, 0.01%)</title><rect x="181.8" y="501" width="0.2" height="15.0" fill="rgb(0,200,44)" rx="2" ry="2" />
+<text  x="184.83" y="511.5" ></text>
+</g>
+<g >
+<title>std::allocator&lt;&gt;::allocate(unsigned long) (allocator.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="821" width="803.6" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="989.38" y="831.5" >std::allocator&lt;&gt;::allocate(unsigned long) (allocator.h)</text>
+</g>
+<g >
+<title>arrow::SystemAllocator::AllocateAligned (memory_pool.cc) (16,070,016 bytes, 3.02%)</title><rect x="124.2" y="213" width="53.8" height="15.0" fill="rgb(0,205,64)" rx="2" ry="2" />
+<text  x="127.18" y="223.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::MemoryPool::Allocate(long, unsigned char**) (memory_pool.h) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="213" width="3.5" height="15.0" fill="rgb(0,222,136)" rx="2" ry="2" />
+<text  x="18.34" y="223.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarAggregateBasic(arrow::compute::FunctionRegistry*) (aggregate_basic.cc) (102,912 bytes, 0.02%)</title><rect x="179.2" y="517" width="0.4" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="182.24" y="527.5" ></text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_create_storage(unsigned long) (stl_vector.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="773" width="803.6" height="15.0" fill="rgb(0,213,97)" rx="2" ry="2" />
+<text  x="989.38" y="783.5" >std::_Vector_base&lt;&gt;::_M_create_storage(unsigned long) (stl_vector.h)</text>
+</g>
+<g >
+<title>parquet::arrow::WritePath (path_internal.cc) (33,030,736 bytes, 6.21%)</title><rect x="13.6" y="421" width="110.6" height="15.0" fill="rgb(0,194,18)" rx="2" ry="2" />
+<text  x="16.58" y="431.5" >parquet::arro..</text>
+</g>
+<g >
+<title>std::allocator_traits&lt;&gt;::allocate(arrow::stl::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="181" width="3.5" height="15.0" fill="rgb(0,199,38)" rx="2" ry="2" />
+<text  x="18.34" y="191.5" ></text>
+</g>
+<g >
+<title>measure (bench.cc) (291,439,006 bytes, 54.82%)</title><rect x="10.0" y="709" width="975.8" height="15.0" fill="rgb(0,214,101)" rx="2" ry="2" />
+<text  x="13.01" y="719.5" >measure (bench.cc)</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (memory_pool.cc) (524,288 bytes, 0.10%)</title><rect x="13.6" y="165" width="1.7" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="16.58" y="175.5" ></text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer(long, long, arrow::MemoryPool*) (memory_pool.cc) (16,070,016 bytes, 3.02%)</title><rect x="124.2" y="277" width="53.8" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="127.18" y="287.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer(long, long, arrow::MemoryPool*) (memory_pool.cc) (31,457,280 bytes, 5.92%)</title><rect x="18.9" y="101" width="105.3" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="21.85" y="111.5" >arrow::Alloc..</text>
+</g>
+<g >
+<title>std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="805" width="803.6" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="989.38" y="815.5" >std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h)</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;&gt;::Reallocate (memory_pool.cc) (524,288 bytes, 0.10%)</title><rect x="13.6" y="133" width="1.7" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="16.58" y="143.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::TakeMetaFunction::ExecuteImpl (vector_selection_take_internal.cc) (16,071,552 bytes, 3.02%)</title><rect x="124.2" y="517" width="53.8" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="127.18" y="527.5" >arrow..</text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;&gt;::_M_run (std_thread.h) (291,439,069 bytes, 54.82%)</title><rect x="10.0" y="741" width="975.8" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="13.00" y="751.5" >std::thread::_State_impl&lt;&gt;::_M_run (std_thread.h)</text>
+</g>
+<g >
+<title>arrow::compute::internal::CreateBuiltInRegistry (registry.cc) (76,096 bytes, 0.01%)</title><rect x="178.5" y="517" width="0.2" height="15.0" fill="rgb(0,236,195)" rx="2" ry="2" />
+<text  x="181.46" y="527.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteChunk(std::shared_ptr&lt;&gt; const&amp;, long, long, graphar::ValidateLevel) const (chunk_writer.cc) (34,093,680 bytes, 6.41%)</title><rect x="10.0" y="581" width="114.2" height="15.0" fill="rgb(0,220,128)" rx="2" ry="2" />
+<text  x="13.03" y="591.5" >graphar::EdgeC..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Reserve(long) (buffer_builder.h) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="437" width="3.5" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="13.07" y="447.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::AddTemporalKernels&lt;&gt; (temporal_internal.h) (30,960 bytes, 0.01%)</title><rect x="181.5" y="485" width="0.1" height="15.0" fill="rgb(0,202,51)" rx="2" ry="2" />
+<text  x="184.50" y="495.5" ></text>
+</g>
+<g >
+<title>std::thread::_Invoker&lt;&gt;::operator() (std_thread.h) (291,439,069 bytes, 54.82%)</title><rect x="10.0" y="757" width="975.8" height="15.0" fill="rgb(0,220,128)" rx="2" ry="2" />
+<text  x="13.00" y="767.5" >std::thread::_Invoker&lt;&gt;::operator() (std_thread.h)</text>
+</g>
+<g >
+<title>arrow::SystemAllocator::AllocateAligned (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="101" width="3.5" height="15.0" fill="rgb(0,205,64)" rx="2" ry="2" />
+<text  x="18.34" y="111.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::UnaryTemporalFactory&lt;&gt;::AddKernel&lt;&gt; (scalar_temporal_unary.cc) (30,960 bytes, 0.01%)</title><rect x="181.5" y="501" width="0.1" height="15.0" fill="rgb(0,210,87)" rx="2" ry="2" />
+<text  x="184.50" y="511.5" ></text>
+</g>
+<g >
+<title>arrow::internal::ScalarMemoTable&lt;&gt;::GetOrInsert&lt;&gt; (hashing.h) (31,457,520 bytes, 5.92%)</title><rect x="18.8" y="197" width="105.4" height="15.0" fill="rgb(0,203,57)" rx="2" ry="2" />
+<text  x="21.85" y="207.5" >arrow::inter..</text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarTemporalBinary(arrow::compute::FunctionRegistry*) (scalar_temporal_binary.cc) (35,073 bytes, 0.01%)</title><rect x="181.3" y="517" width="0.2" height="15.0" fill="rgb(0,234,186)" rx="2" ry="2" />
+<text  x="184.35" y="527.5" ></text>
+</g>
+<g >
+<title>run (bench.cc) (240,024,364 bytes, 45.15%)</title><rect x="986.4" y="853" width="803.6" height="15.0" fill="rgb(0,232,176)" rx="2" ry="2" />
+<text  x="989.36" y="863.5" >run (bench.cc)</text>
+</g>
+<g >
+<title>arrow::SystemAllocator::ReallocateAligned (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="341" width="3.5" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="13.07" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::TakeMetaFunction::CallArrayTake (vector_selection_take_internal.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="469" width="53.8" height="15.0" fill="rgb(0,215,106)" rx="2" ry="2" />
+<text  x="127.18" y="479.5" >arrow..</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;&gt;::_M_invoke (std_function.h) (291,435,888 bytes, 54.82%)</title><rect x="10.0" y="645" width="975.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="13.02" y="655.5" >std::_Function_handler&lt;&gt;::_M_invoke (std_function.h)</text>
+</g>
+<g >
+<title>std::function&lt;&gt;::operator()(std::shared_ptr&lt;&gt; const&amp;) const (std_function.h) (31,552 bytes, 0.01%)</title><rect x="178.9" y="501" width="0.1" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="181.92" y="511.5" ></text>
+</g>
+<g >
+<title>arrow::SystemAllocator::ReallocateAligned (memory_pool.cc) (524,288 bytes, 0.10%)</title><rect x="13.6" y="149" width="1.7" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="16.58" y="159.5" ></text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;&gt;(long, long, parquet::TypedColumnWriterImpl&lt;&gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;) (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="293" width="110.6" height="15.0" fill="rgb(0,192,9)" rx="2" ry="2" />
+<text  x="16.58" y="303.5" >void parquet:..</text>
+</g>
+<g >
+<title>arrow::compute::internal:: (vector_replace.cc) (31,343 bytes, 0.01%)</title><rect x="178.0" y="517" width="0.1" height="15.0" fill="rgb(0,205,66)" rx="2" ry="2" />
+<text  x="181.00" y="527.5" ></text>
+</g>
+<g >
+<title>0x7b64fb0b738e (73,728 bytes, 0.01%)</title><rect x="986.1" y="805" width="0.2" height="15.0" fill="rgb(0,206,67)" rx="2" ry="2" />
+<text  x="989.07" y="815.5" ></text>
+</g>
+<g >
+<title>std::__invoke_impl&lt;&gt;::operator() (writer.cc) (33,030,736 bytes, 6.21%)</title><rect x="13.6" y="405" width="110.6" height="15.0" fill="rgb(0,207,71)" rx="2" ry="2" />
+<text  x="16.58" y="415.5" >std::__invoke..</text>
+</g>
+<g >
+<title>std::vector&lt;&gt;::vector(unsigned long, std::allocator&lt;&gt; const&amp;) (stl_vector.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="741" width="803.6" height="15.0" fill="rgb(0,231,172)" rx="2" ry="2" />
+<text  x="989.38" y="751.5" >std::vector&lt;&gt;::vector(unsigned long, std::allocator&lt;&gt; const&amp;) (stl_vector.h)</text>
+</g>
+<g >
+<title>0x7b64fb0ecdb3 (291,440,549 bytes, 54.82%)</title><rect x="10.0" y="837" width="975.8" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="13.00" y="847.5" >0x7b64fb0ecdb3</text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterVectorRunEndDecode(arrow::compute::FunctionRegistry*) (vector_run_end_encode.cc) (44,256 bytes, 0.01%)</title><rect x="181.8" y="517" width="0.2" height="15.0" fill="rgb(0,205,63)" rx="2" ry="2" />
+<text  x="184.81" y="527.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarIfElse(arrow::compute::FunctionRegistry*) (scalar_if_else.cc) (62,832 bytes, 0.01%)</title><rect x="180.7" y="517" width="0.2" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="183.66" y="527.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;&gt;::Allocate (memory_pool.cc) (31,457,280 bytes, 5.92%)</title><rect x="18.9" y="53" width="105.3" height="15.0" fill="rgb(0,222,136)" rx="2" ry="2" />
+<text  x="21.85" y="63.5" >arrow::BaseM..</text>
+</g>
+<g >
+<title>arrow::compute::internal::TakeMetaFunction::TakeCAA (vector_selection_take_internal.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="501" width="53.8" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="127.18" y="511.5" >arrow..</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="789" width="803.6" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="989.38" y="799.5" >std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h)</text>
+</g>
+<g >
+<title>arrow::compute::KernelContext::Allocate(long) (kernel.cc) (16,070,304 bytes, 3.02%)</title><rect x="124.2" y="325" width="53.8" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="127.18" y="335.5" >arrow..</text>
+</g>
+<g >
+<title>std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="837" width="803.6" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="989.38" y="847.5" >std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h)</text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteAdjListChunk(std::shared_ptr&lt;&gt; const&amp;, long, long, graphar::ValidateLevel) const (chunk_writer.cc) (34,093,588 bytes, 6.41%)</title><rect x="10.0" y="565" width="114.2" height="15.0" fill="rgb(0,208,78)" rx="2" ry="2" />
+<text  x="13.03" y="575.5" >graphar::EdgeC..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;&gt;::Allocate (memory_pool.cc) (16,070,016 bytes, 3.02%)</title><rect x="124.2" y="229" width="53.8" height="15.0" fill="rgb(0,222,136)" rx="2" ry="2" />
+<text  x="127.18" y="239.5" >arrow..</text>
+</g>
+<g >
+<title>Bench::WriteEdges(std::__cxx11::basic_string&lt;&gt; const&amp;, std::shared_ptr&lt;&gt; const&amp;) const (bench.cc) (240,000,000 bytes, 45.14%)</title><rect x="182.2" y="549" width="803.6" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="185.23" y="559.5" >Bench::WriteEdges(std::__cxx11::basic_string&lt;&gt; const&amp;, std::shared_ptr&lt;&gt; const&amp;) const (bench.cc)</text>
+</g>
+<g >
+<title>arrow::internal::HashTable&lt;&gt;::Upsize(unsigned long) (hashing.h) (31,457,520 bytes, 5.92%)</title><rect x="18.8" y="149" width="105.4" height="15.0" fill="rgb(0,223,138)" rx="2" ry="2" />
+<text  x="21.85" y="159.5" >arrow::inter..</text>
+</g>
+<g >
+<title>parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, std::function&lt;&gt;) (path_internal.cc) (34,079,344 bytes, 6.41%)</title><rect x="10.1" y="453" width="114.1" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="13.07" y="463.5" >parquet::arrow..</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="165" width="3.5" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="18.34" y="175.5" ></text>
+</g>
+<g >
+<title>main (bench.cc) (240,028,916 bytes, 45.15%)</title><rect x="986.4" y="869" width="803.6" height="15.0" fill="rgb(0,215,106)" rx="2" ry="2" />
+<text  x="989.36" y="879.5" >main (bench.cc)</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr&lt;&gt; const&amp;, long, long) (writer.cc) (34,086,026 bytes, 6.41%)</title><rect x="10.0" y="485" width="114.2" height="15.0" fill="rgb(0,239,206)" rx="2" ry="2" />
+<text  x="13.05" y="495.5" >parquet::arrow..</text>
+</g>
+<g >
+<title>std::function&lt;&gt;::operator()(parquet::arrow::MultipathLevelBuilderResult const&amp;) const (std_function.h) (33,030,736 bytes, 6.21%)</title><rect x="13.6" y="437" width="110.6" height="15.0" fill="rgb(0,214,104)" rx="2" ry="2" />
+<text  x="16.58" y="447.5" >std::function..</text>
+</g>
+<g >
+<title>arrow::compute::detail::FunctionExecutorImpl::Execute(std::vector&lt;&gt; const&amp;, long) (function.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="405" width="53.8" height="15.0" fill="rgb(0,196,25)" rx="2" ry="2" />
+<text  x="127.18" y="415.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::Result&lt;&gt; std::__invoke_impl&lt;&gt;(std::__invoke_other, arrow::Result&lt;&gt; (*&amp;)(std::shared_ptr&lt;&gt; const&amp;), std::shared_ptr&lt;&gt; const&amp;) (invoke.h) (31,552 bytes, 0.01%)</title><rect x="178.9" y="469" width="0.1" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="181.92" y="479.5" ></text>
+</g>
+<g >
+<title>all (531,642,806 bytes, 100%)</title><rect x="10.0" y="885" width="1780.0" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="13.00" y="895.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::AddHashAggKernels(std::vector&lt;&gt; const&amp;, std::function&lt;&gt;, arrow::compute::HashAggregateFunction*) (hash_aggregate_internal.h) (31,552 bytes, 0.01%)</title><rect x="178.9" y="485" width="0.1" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="181.92" y="495.5" ></text>
+</g>
+<g >
+<title>arrow::SystemAllocator::AllocateAligned (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="309" width="3.5" height="15.0" fill="rgb(0,205,64)" rx="2" ry="2" />
+<text  x="13.07" y="319.5" ></text>
+</g>
+<g >
+<title>arrow::SystemAllocator::AllocateAligned (memory_pool.cc) (524,288 bytes, 0.10%)</title><rect x="13.6" y="117" width="1.7" height="15.0" fill="rgb(0,205,64)" rx="2" ry="2" />
+<text  x="16.58" y="127.5" ></text>
+</g>
+<g >
+<title>std::__invoke_impl&lt;&gt;::operator() (bench.cc) (291,439,069 bytes, 54.82%)</title><rect x="10.0" y="821" width="975.8" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="13.00" y="831.5" >std::__invoke_impl&lt;&gt;::operator() (bench.cc)</text>
+</g>
+<g >
+<title>std::__invoke_impl&lt;&gt;::operator() (bench.cc) (291,435,888 bytes, 54.82%)</title><rect x="10.0" y="693" width="975.8" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="13.02" y="703.5" >std::__invoke_impl&lt;&gt;::operator() (bench.cc)</text>
+</g>
+<g >
+<title>parquet::arrow::WriteTable(arrow::Table const&amp;, arrow::MemoryPool*, std::shared_ptr&lt;&gt;, long, std::shared_ptr&lt;&gt;, std::shared_ptr&lt;&gt;) (writer.cc) (34,092,402 bytes, 6.41%)</title><rect x="10.0" y="533" width="114.2" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="13.03" y="543.5" >parquet::arrow..</text>
+</g>
+<g >
+<title>arrow::compute::detail::VectorExecutor::Exec (exec.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="373" width="53.8" height="15.0" fill="rgb(0,213,97)" rx="2" ry="2" />
+<text  x="127.18" y="383.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::compute::MetaFunction::Execute(std::vector&lt;&gt; const&amp;, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const (function.cc) (16,071,600 bytes, 3.02%)</title><rect x="124.2" y="549" width="53.8" height="15.0" fill="rgb(0,216,111)" rx="2" ry="2" />
+<text  x="127.18" y="559.5" >arrow..</text>
+</g>
+<g >
+<title>start_thread (pthread_create.c) (291,440,549 bytes, 54.82%)</title><rect x="10.0" y="853" width="975.8" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="13.00" y="863.5" >start_thread (pthread_create.c)</text>
+</g>
+<g >
+<title>std::thread::_Invoker&lt;&gt;::_M_invoke&lt;&gt; (std_thread.h) (291,439,069 bytes, 54.82%)</title><rect x="10.0" y="773" width="975.8" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="13.00" y="783.5" >std::thread::_Invoker&lt;&gt;::_M_invoke&lt;&gt; (std_thread.h)</text>
+</g>
+<g >
+<title>parquet::arrow::ArrowColumnWriterV2::Write (writer.cc) (34,085,426 bytes, 6.41%)</title><rect x="10.1" y="469" width="114.1" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="13.05" y="479.5" >parquet::arrow..</text>
+</g>
+<g >
+<title>arrow::compute::RegisterComputeKernels (initialize.cc) (1,264,825 bytes, 0.24%)</title><rect x="178.0" y="549" width="4.2" height="15.0" fill="rgb(0,209,82)" rx="2" ry="2" />
+<text  x="180.99" y="559.5" ></text>
+</g>
+<g >
+<title>_dl_init::call_init (dl-init.c) (85,613 bytes, 0.02%)</title><rect x="986.1" y="853" width="0.3" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="989.07" y="863.5" ></text>
+</g>
+<g >
+<title>arrow::SystemAllocator::AllocateAligned (memory_pool.cc) (31,457,280 bytes, 5.92%)</title><rect x="18.9" y="37" width="105.3" height="15.0" fill="rgb(0,205,64)" rx="2" ry="2" />
+<text  x="21.85" y="47.5" >arrow::Syste..</text>
+</g>
+<g >
+<title>call_init (dl-init.c) (85,613 bytes, 0.02%)</title><rect x="986.1" y="821" width="0.3" height="15.0" fill="rgb(0,239,207)" rx="2" ry="2" />
+<text  x="989.07" y="831.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::sortTable(std::shared_ptr&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;) (chunk_writer.cc) (17,336,425 bytes, 3.26%)</title><rect x="124.2" y="597" width="58.0" height="15.0" fill="rgb(0,213,97)" rx="2" ry="2" />
+<text  x="127.18" y="607.5" >grapha..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (memory_pool.cc) (31,457,280 bytes, 5.92%)</title><rect x="18.9" y="85" width="105.3" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="21.85" y="95.5" >arrow::PoolB..</text>
+</g>
+<g >
+<title>arrow::compute::internal::TakeMetaFunction::TakeCAC (vector_selection_take_internal.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="485" width="53.8" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="127.18" y="495.5" >arrow..</text>
+</g>
+<g >
+<title>std::allocator&lt;&gt;::allocate(unsigned long) (allocator.h) (240,001,824 bytes, 45.14%)</title><rect x="182.2" y="613" width="803.6" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="185.22" y="623.5" >std::allocator&lt;&gt;::allocate(unsigned long) (allocator.h)</text>
+</g>
+<g >
+<title>std::vector&lt;&gt;::reserve(unsigned long) (vector.tcc) (240,000,000 bytes, 45.14%)</title><rect x="182.2" y="565" width="803.6" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="185.23" y="575.5" >std::vector&lt;&gt;::reserve(unsigned long) (vector.tcc)</text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarStringAscii(arrow::compute::FunctionRegistry*) (scalar_string_ascii.cc) (71,620 bytes, 0.01%)</title><rect x="181.0" y="517" width="0.2" height="15.0" fill="rgb(0,234,188)" rx="2" ry="2" />
+<text  x="184.01" y="527.5" ></text>
+</g>
+<g >
+<title>graphar::EnsureComputeInitialized() (util.cc) (1,264,825 bytes, 0.24%)</title><rect x="178.0" y="565" width="4.2" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="180.99" y="575.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (buffer_builder.h) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="389" width="3.5" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="13.07" y="399.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="357" width="3.5" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="13.07" y="367.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterVectorReplace(arrow::compute::FunctionRegistry*) (vector_replace.cc) (31,343 bytes, 0.01%)</title><rect x="178.0" y="501" width="0.1" height="15.0" fill="rgb(0,206,71)" rx="2" ry="2" />
+<text  x="181.00" y="511.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterVectorHash(arrow::compute::FunctionRegistry*) (vector_hash.cc) (33,528 bytes, 0.01%)</title><rect x="178.5" y="469" width="0.1" height="15.0" fill="rgb(0,237,201)" rx="2" ry="2" />
+<text  x="181.46" y="479.5" ></text>
+</g>
+<g >
+<title>arrow::compute::Function::Execute(std::vector&lt;&gt; const&amp;, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const (function.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="437" width="53.8" height="15.0" fill="rgb(0,192,10)" rx="2" ry="2" />
+<text  x="127.18" y="447.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::TypedBufferBuilder&lt;&gt;::Reserve(long) (buffer_builder.h) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="421" width="3.5" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="13.07" y="431.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr&lt;&gt; const&amp;, long, long, graphar::ValidateLevel) const (chunk_writer.cc) (51,431,361 bytes, 9.67%)</title><rect x="10.0" y="613" width="172.2" height="15.0" fill="rgb(0,215,105)" rx="2" ry="2" />
+<text  x="13.02" y="623.5" >graphar::EdgeChunkWrit..</text>
+</g>
+<g >
+<title>std::__invoke&lt;&gt; (invoke.h) (291,439,069 bytes, 54.82%)</title><rect x="10.0" y="789" width="975.8" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="13.00" y="799.5" >std::__invoke&lt;&gt; (invoke.h)</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)::{lambda(long, long)#1}::operator()(long, long) const (writer.cc) (34,087,938 bytes, 6.41%)</title><rect x="10.0" y="501" width="114.2" height="15.0" fill="rgb(0,219,124)" rx="2" ry="2" />
+<text  x="13.04" y="511.5" >parquet::arrow..</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="149" width="3.5" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="18.34" y="159.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::WritePath (path_internal.cc) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="405" width="3.5" height="15.0" fill="rgb(0,194,18)" rx="2" ry="2" />
+<text  x="13.07" y="415.5" ></text>
+</g>
+<g >
+<title>arrow::internal::HashTable&lt;&gt;::UpsizeBuffer(unsigned long) (hashing.h) (31,457,520 bytes, 5.92%)</title><rect x="18.8" y="165" width="105.4" height="15.0" fill="rgb(0,234,185)" rx="2" ry="2" />
+<text  x="21.85" y="175.5" >arrow::inter..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;&gt;::WriteBatchInternal(long, short const*, short const*, long const*) (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="261" width="110.6" height="15.0" fill="rgb(0,223,138)" rx="2" ry="2" />
+<text  x="16.58" y="271.5" >parquet::Type..</text>
+</g>
+<g >
+<title>std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h) (240,001,824 bytes, 45.14%)</title><rect x="182.2" y="597" width="803.6" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="185.22" y="607.5" >std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h)</text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer(long, arrow::MemoryPool*) (memory_pool.cc) (16,070,304 bytes, 3.02%)</title><rect x="124.2" y="309" width="53.8" height="15.0" fill="rgb(0,204,59)" rx="2" ry="2" />
+<text  x="127.18" y="319.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::ResizePoolBuffer&lt;&gt; (memory_pool.cc) (31,457,280 bytes, 5.92%)</title><rect x="18.9" y="117" width="105.3" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="21.85" y="127.5" >arrow::Resiz..</text>
+</g>
+<g >
+<title>std:: (invoke.h) (291,439,069 bytes, 54.82%)</title><rect x="10.0" y="805" width="975.8" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="13.00" y="815.5" >std:: (invoke.h)</text>
+</g>
+<g >
+<title>void std::vector&lt;&gt;::_M_realloc_insert&lt;&gt;(__gnu_cxx::__normal_iterator&lt;&gt;, int const&amp;) (vector.tcc) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="133" width="3.5" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="18.34" y="143.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (buffer_builder.h) (524,384 bytes, 0.10%)</title><rect x="13.6" y="197" width="1.7" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="16.58" y="207.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::TakeMetaFunction::TakeTAT (vector_selection_take_internal.cc) (16,071,552 bytes, 3.02%)</title><rect x="124.2" y="533" width="53.8" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="127.18" y="543.5" >arrow..</text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteTable(std::shared_ptr&lt;&gt; const&amp;, long, long, graphar::ValidateLevel) const (chunk_writer.cc) (34,094,904 bytes, 6.41%)</title><rect x="10.0" y="597" width="114.2" height="15.0" fill="rgb(0,230,170)" rx="2" ry="2" />
+<text  x="13.02" y="607.5" >graphar::EdgeC..</text>
+</g>
+<g >
+<title>arrow::compute::Take(arrow::Datum const&amp;, arrow::Datum const&amp;, arrow::compute::TakeOptions const&amp;, arrow::compute::ExecContext*) (api_vector.cc) (16,071,600 bytes, 3.02%)</title><rect x="124.2" y="581" width="53.8" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="127.18" y="591.5" >arrow..</text>
+</g>
+<g >
+<title>graphar::FileSystem::WriteTableToFile(std::shared_ptr&lt;&gt; const&amp;, graphar::FileType, std::__cxx11::basic_string&lt;&gt; const&amp;, std::shared_ptr&lt;&gt; const&amp;) const (filesystem.cc) (34,092,995 bytes, 6.41%)</title><rect x="10.0" y="549" width="114.2" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="13.03" y="559.5" >graphar::FileS..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;&gt;::WriteArrowDense(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="325" width="110.6" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="16.58" y="335.5" >parquet::Type..</text>
+</g>
+<g >
+<title>_dl_init (dl-init.c) (85,613 bytes, 0.02%)</title><rect x="986.1" y="837" width="0.3" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="989.07" y="847.5" ></text>
+</g>
+<g >
+<title>arrow::compute::GetFunctionRegistry() (registry.cc) (76,096 bytes, 0.01%)</title><rect x="178.5" y="501" width="0.2" height="15.0" fill="rgb(0,190,2)" rx="2" ry="2" />
+<text  x="181.46" y="511.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarTemporalUnary(arrow::compute::FunctionRegistry*) (scalar_temporal_unary.cc) (55,638 bytes, 0.01%)</title><rect x="181.5" y="517" width="0.2" height="15.0" fill="rgb(0,195,22)" rx="2" ry="2" />
+<text  x="184.46" y="527.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (memory_pool.cc) (16,070,016 bytes, 3.02%)</title><rect x="124.2" y="245" width="53.8" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="127.18" y="255.5" >arrow..</text>
+</g>
+<g >
+<title>std::enable_if&lt;&gt;::type std::__invoke_r&lt;&gt;(arrow::Result&lt;&gt; (*&amp;)(std::shared_ptr&lt;&gt; const&amp;), std::shared_ptr&lt;&gt; const&amp;) (invoke.h) (31,552 bytes, 0.01%)</title><rect x="178.9" y="453" width="0.1" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="181.92" y="463.5" ></text>
+</g>
+<g >
+<title>arrow::stl::allocator&lt;&gt;::allocate(unsigned long, void const*) (stl_allocator.h) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="197" width="3.5" height="15.0" fill="rgb(0,197,30)" rx="2" ry="2" />
+<text  x="18.34" y="207.5" ></text>
+</g>
+<g >
+<title>arrow::compute::ExecuteInternal (function.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="421" width="53.8" height="15.0" fill="rgb(0,220,129)" rx="2" ry="2" />
+<text  x="127.18" y="431.5" >arrow..</text>
+</g>
+<g >
+<title>std::function&lt;&gt;::operator()() const (std_function.h) (291,439,006 bytes, 54.82%)</title><rect x="10.0" y="725" width="975.8" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="13.01" y="735.5" >std::function&lt;&gt;::operator()() const (std_function.h)</text>
+</g>
+<g >
+<title>Bench::WriteEdges(std::__cxx11::basic_string&lt;&gt; const&amp;, std::shared_ptr&lt;&gt; const&amp;) const (bench.cc) (51,434,064 bytes, 9.67%)</title><rect x="10.0" y="629" width="172.2" height="15.0" fill="rgb(0,233,181)" rx="2" ry="2" />
+<text  x="13.02" y="639.5" >Bench::WriteEdges(std:..</text>
+</g>
+<g >
+<title>arrow::util::internal::PreallocateFixedWidthArrayData(arrow::compute::KernelContext*, long, arrow::ArraySpan const&amp;, bool, arrow::ArrayData*) (fixed_width_internal.cc) (16,070,376 bytes, 3.02%)</title><rect x="124.2" y="341" width="53.8" height="15.0" fill="rgb(0,231,174)" rx="2" ry="2" />
+<text  x="127.18" y="351.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::compute::internal::MakeCompareFunction&lt;&gt; (scalar_compare.cc) (45,056 bytes, 0.01%)</title><rect x="180.4" y="501" width="0.2" height="15.0" fill="rgb(0,210,84)" rx="2" ry="2" />
+<text  x="183.44" y="511.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (buffer_builder.h) (31,457,472 bytes, 5.92%)</title><rect x="18.8" y="133" width="105.4" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="21.85" y="143.5" >arrow::Buffe..</text>
+</g>
+<g >
+<title>virtual thunk to parquet::(anonymous namespace)::DictEncoderImpl&lt;&gt;::Put(long const*, int) (encoder.cc) (32,506,096 bytes, 6.11%)</title><rect x="15.3" y="229" width="108.9" height="15.0" fill="rgb(0,227,156)" rx="2" ry="2" />
+<text  x="18.34" y="239.5" >virtual thunk..</text>
+</g>
+<g >
+<title>_dl_start_user (85,613 bytes, 0.02%)</title><rect x="986.1" y="869" width="0.3" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="989.07" y="879.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (memory_pool.cc) (524,288 bytes, 0.10%)</title><rect x="13.6" y="181" width="1.7" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="16.58" y="191.5" ></text>
+</g>
+<g >
+<title>std::_Function_handler&lt;&gt;::_M_invoke (std_function.h) (33,030,736 bytes, 6.21%)</title><rect x="13.6" y="357" width="110.6" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="16.58" y="367.5" >std::_Functio..</text>
+</g>
+<g >
+<title>std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h) (240,001,824 bytes, 45.14%)</title><rect x="182.2" y="629" width="803.6" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="185.22" y="639.5" >std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h)</text>
+</g>
+<g >
+<title>arrow::compute::internal::TakeMetaFunction::TakeAAA (vector_selection_take_internal.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="453" width="53.8" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="127.18" y="463.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;&gt;::Reallocate (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="325" width="3.5" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="13.07" y="335.5" ></text>
+</g>
+<g >
+<title>arrow::compute::CallFunction(std::__cxx11::basic_string&lt;&gt; const&amp;, std::vector&lt;&gt; const&amp;, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) (exec.cc) (16,071,600 bytes, 3.02%)</title><rect x="124.2" y="565" width="53.8" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="127.18" y="575.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (memory_pool.cc) (31,457,280 bytes, 5.92%)</title><rect x="18.9" y="69" width="105.3" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="21.85" y="79.5" >arrow::PoolB..</text>
+</g>
+<g >
+<title>std:: (invoke.h) (33,030,736 bytes, 6.21%)</title><rect x="13.6" y="389" width="110.6" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="16.58" y="399.5" >std:: (invoke..</text>
+</g>
+<g >
+<title>arrow::compute::detail::VectorExecutor::Execute (exec.cc) (16,070,880 bytes, 3.02%)</title><rect x="124.2" y="389" width="53.8" height="15.0" fill="rgb(0,205,65)" rx="2" ry="2" />
+<text  x="127.18" y="399.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterHashAggregateNumeric(arrow::compute::FunctionRegistry*) (hash_aggregate_numeric.cc) (44,968 bytes, 0.01%)</title><rect x="179.0" y="517" width="0.2" height="15.0" fill="rgb(0,210,86)" rx="2" ry="2" />
+<text  x="182.04" y="527.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (memory_pool.cc) (16,070,016 bytes, 3.02%)</title><rect x="124.2" y="261" width="53.8" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="127.18" y="271.5" >arrow..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;&gt;::WriteArrow(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="341" width="110.6" height="15.0" fill="rgb(0,209,79)" rx="2" ry="2" />
+<text  x="16.58" y="351.5" >parquet::Type..</text>
+</g>
+<g >
+<title>arrow::TypedBufferBuilder&lt;&gt;::Resize(long, bool) (buffer_builder.h) (31,457,520 bytes, 5.92%)</title><rect x="18.8" y="181" width="105.4" height="15.0" fill="rgb(0,226,155)" rx="2" ry="2" />
+<text  x="21.85" y="191.5" >arrow::Typed..</text>
+</g>
+<g >
+<title>arrow::ResizePoolBuffer&lt;&gt; (memory_pool.cc) (16,070,016 bytes, 3.02%)</title><rect x="124.2" y="293" width="53.8" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="127.18" y="303.5" >arrow..</text>
+</g>
+<g >
+<title>std::__invoke_r&lt;&gt; (invoke.h) (291,435,888 bytes, 54.82%)</title><rect x="10.0" y="661" width="975.8" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="13.02" y="671.5" >std::__invoke_r&lt;&gt; (invoke.h)</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long) (writer.cc) (34,088,230 bytes, 6.41%)</title><rect x="10.0" y="517" width="114.2" height="15.0" fill="rgb(0,236,195)" rx="2" ry="2" />
+<text  x="13.04" y="527.5" >parquet::arrow..</text>
+</g>
+<g >
+<title>arrow::internal::HashTable&lt;&gt;::Insert(arrow::internal::HashTable&lt;&gt;::Entry*, unsigned long, arrow::internal::ScalarMemoTable&lt;&gt;::Payload const&amp;) (hashing.h) (31,457,520 bytes, 5.92%)</title><rect x="18.8" y="213" width="105.4" height="15.0" fill="rgb(0,231,173)" rx="2" ry="2" />
+<text  x="21.85" y="223.5" >arrow::inter..</text>
+</g>
+<g >
+<title>std::__invoke_r&lt;&gt; (invoke.h) (33,030,736 bytes, 6.21%)</title><rect x="13.6" y="373" width="110.6" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="16.58" y="383.5" >std::__invoke..</text>
+</g>
+<g >
+<title>arrow::compute::internal::FixedWidthTakeExec(arrow::compute::KernelContext*, arrow::compute::ExecSpan const&amp;, arrow::compute::ExecResult*) (vector_selection_take_internal.cc) (16,070,376 bytes, 3.02%)</title><rect x="124.2" y="357" width="53.8" height="15.0" fill="rgb(0,190,0)" rx="2" ry="2" />
+<text  x="127.18" y="367.5" >arrow..</text>
+</g>
+<g >
+<title>__clone3 (clone3.S) (291,440,549 bytes, 54.82%)</title><rect x="10.0" y="869" width="975.8" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="13.00" y="879.5" >__clone3 (clone3.S)</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (240,001,280 bytes, 45.14%)</title><rect x="182.2" y="581" width="803.6" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="185.22" y="591.5" >std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h)</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;&gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}::operator()(long, long, bool) const (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="245" width="110.6" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="16.58" y="255.5" >parquet::Type..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="10.1" y="373" width="3.5" height="15.0" fill="rgb(0,192,11)" rx="2" ry="2" />
+<text  x="13.07" y="383.5" ></text>
+</g>
+<g >
+<title>arrow::compute::Initialize() (initialize.cc) (1,264,825 bytes, 0.24%)</title><rect x="178.0" y="533" width="4.2" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="180.99" y="543.5" ></text>
+</g>
+<g >
+<title>std:: (invoke.h) (291,435,888 bytes, 54.82%)</title><rect x="10.0" y="677" width="975.8" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="13.02" y="687.5" >std:: (invoke.h)</text>
+</g>
+<g >
+<title>Bench::Knows() const (bench.cc) (240,000,000 bytes, 45.14%)</title><rect x="986.4" y="725" width="803.6" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="989.44" y="735.5" >Bench::Knows() const (bench.cc)</text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarArithmetic(arrow::compute::FunctionRegistry*) (scalar_arithmetic.cc) (227,247 bytes, 0.04%)</title><rect x="179.7" y="517" width="0.7" height="15.0" fill="rgb(0,216,110)" rx="2" ry="2" />
+<text  x="182.65" y="527.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;&gt;::WriteArrowZeroCopy(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="309" width="110.6" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="16.58" y="319.5" >parquet::Type..</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;&gt;::_M_invoke(std::_Any_data const&amp;, std::shared_ptr&lt;&gt; const&amp;) (std_function.h) (31,552 bytes, 0.01%)</title><rect x="178.9" y="437" width="0.1" height="15.0" fill="rgb(0,195,24)" rx="2" ry="2" />
+<text  x="181.92" y="447.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;&gt;::Allocate (memory_pool.cc) (1,048,576 bytes, 0.20%)</title><rect x="15.3" y="117" width="3.5" height="15.0" fill="rgb(0,222,136)" rx="2" ry="2" />
+<text  x="18.34" y="127.5" ></text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;&gt;(short const*, short const*, long, long, parquet::TypedColumnWriterImpl&lt;&gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;, bool) (column_writer.cc) (33,030,504 bytes, 6.21%)</title><rect x="13.6" y="277" width="110.6" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="16.58" y="287.5" >void parquet:..</text>
+</g>
+<g >
+<title>graphar::EnsureComputeInitialized()::operator() (util.cc) (1,264,825 bytes, 0.24%)</title><rect x="178.0" y="581" width="4.2" height="15.0" fill="rgb(0,214,101)" rx="2" ry="2" />
+<text  x="180.99" y="591.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterHashAggregateBasic(arrow::compute::FunctionRegistry*) (hash_aggregate.cc) (53,652 bytes, 0.01%)</title><rect x="178.9" y="517" width="0.1" height="15.0" fill="rgb(0,208,77)" rx="2" ry="2" />
+<text  x="181.86" y="527.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::WriteDefinitionLevels(long, short const*) (column_writer.cc) (524,408 bytes, 0.10%)</title><rect x="13.6" y="229" width="1.7" height="15.0" fill="rgb(0,219,123)" rx="2" ry="2" />
+<text  x="16.58" y="239.5" ></text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_Vector_base(unsigned long, std::allocator&lt;&gt; const&amp;) (stl_vector.h) (240,016,000 bytes, 45.15%)</title><rect x="986.4" y="757" width="803.6" height="15.0" fill="rgb(0,229,166)" rx="2" ry="2" />
+<text  x="989.38" y="767.5" >std::_Vector_base&lt;&gt;::_Vector_base(unsigned long, std::allocator&lt;&gt; const&amp;) (stl_vector.h)</text>
+</g>
+<g >
+<title>arrow::compute::internal::AddHashKernels&lt;&gt; (vector_hash.cc) (33,528 bytes, 0.01%)</title><rect x="178.5" y="485" width="0.1" height="15.0" fill="rgb(0,238,201)" rx="2" ry="2" />
+<text  x="181.46" y="495.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::RegisterScalarComparison(arrow::compute::FunctionRegistry*) (scalar_compare.cc) (67,413 bytes, 0.01%)</title><rect x="180.4" y="517" width="0.3" height="15.0" fill="rgb(0,193,13)" rx="2" ry="2" />
+<text  x="183.44" y="527.5" ></text>
+</g>
+</g>
+</svg>

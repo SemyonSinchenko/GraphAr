@@ -1,0 +1,1710 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1800" height="678" onload="init(evt)" viewBox="0 0 1800 678" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eef2ee" offset="5%" />
+		<stop stop-color="#e0ffe0" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1800.0" height="678.0" fill="url(#background)"  />
+<text id="title" x="900.00" y="24" >C++ write_edges sf1: copy_bytes (calls >= 4 KiB)</text>
+<text id="details" x="10.00" y="661" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1690.00" y="24" >Search</text>
+<text id="ignorecase" x="1774.00" y="24" >ic</text>
+<text id="matched" x="1690.00" y="661" > </text>
+<g id="frames">
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long) (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="405" width="776.5" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="115.93" y="415.5" >parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (3,995,876 bytes, 0.35%)</title><rect x="77.2" y="181" width="6.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="80.22" y="191.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="133" width="113.5" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="484.61" y="143.5" >arrow::BaseMem..</text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="165" width="10.7" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="929.67" y="175.5" ></text>
+</g>
+<g >
+<title>clone3 (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="613" width="1780.0" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="13.00" y="623.5" >clone3</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Append(void const*, long) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="197" width="113.5" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="484.61" y="207.5" >arrow::BufferB..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (11,987,628 bytes, 1.05%)</title><rect x="77.2" y="245" width="18.7" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="80.22" y="255.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (5,283,840 bytes, 0.46%)</title><rect x="231.0" y="229" width="8.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="233.97" y="239.5" ></text>
+</g>
+<g >
+<title>arrow::ArrayBuilder::Finish(std::shared_ptr&lt;arrow::Array&gt;*) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="453" width="24.9" height="15.0" fill="rgb(0,231,174)" rx="2" ry="2" />
+<text  x="1555.88" y="463.5" >a..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteValues(long const*, long, long) (198,654,272 bytes, 17.38%)</title><rect x="1243.4" y="213" width="309.5" height="15.0" fill="rgb(0,237,199)" rx="2" ry="2" />
+<text  x="1246.44" y="223.5" >parquet::TypedColumnWriterImpl&lt;parquet::P..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="165" width="13.4" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="102.54" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrow(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="325" width="13.4" height="15.0" fill="rgb(0,225,148)" rx="2" ry="2" />
+<text  x="102.54" y="335.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (10,721,106 bytes, 0.94%)</title><rect x="188.2" y="149" width="16.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="191.20" y="159.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages() (19,987,948 bytes, 1.75%)</title><rect x="64.8" y="357" width="31.1" height="15.0" fill="rgb(0,219,121)" rx="2" ry="2" />
+<text  x="67.76" y="367.5" >pa..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (11,059,200 bytes, 0.97%)</title><rect x="386.2" y="133" width="17.2" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="389.18" y="143.5" ></text>
+</g>
+<g >
+<title>std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;::operator()(parquet::arrow::MultipathLevelBuilderResult const&amp;) const (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="357" width="13.4" height="15.0" fill="rgb(0,215,105)" rx="2" ry="2" />
+<text  x="102.54" y="367.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrowZeroCopy(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="293" width="13.4" height="15.0" fill="rgb(0,233,180)" rx="2" ry="2" />
+<text  x="102.54" y="303.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (7,306,774 bytes, 0.64%)</title><rect x="912.0" y="261" width="11.4" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="915.02" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::compute::CallFunction(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt; const&amp;, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="453" width="212.2" height="15.0" fill="rgb(0,212,93)" rx="2" ry="2" />
+<text  x="1580.77" y="463.5" >arrow::compute::CallFunctio..</text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="53" width="16.5" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="1184.88" y="63.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr&lt;arrow::ChunkedArray&gt; const&amp;, long, long) (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="373" width="776.5" height="15.0" fill="rgb(0,220,129)" rx="2" ry="2" />
+<text  x="115.93" y="383.5" >parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr&lt;arrow::ChunkedArray&gt; const&amp;, long, long)</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (27,457,402 bytes, 2.40%)</title><rect x="188.2" y="277" width="42.8" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="191.20" y="287.5" >parq..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="213" width="13.4" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="102.54" y="223.5" ></text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="53" width="38.5" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="1113.77" y="63.5" >ZDI..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (27,457,402 bytes, 2.40%)</title><rect x="188.2" y="229" width="42.8" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="191.20" y="239.5" >ZSTD..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="389" width="24.9" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="1555.88" y="399.5" >a..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="197" width="13.4" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="102.54" y="207.5" ></text>
+</g>
+<g >
+<title>ZSTD_generateSequences (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="213" width="10.7" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="929.67" y="223.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::FinishWithLength(long, bool) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="437" width="24.9" height="15.0" fill="rgb(0,227,155)" rx="2" ry="2" />
+<text  x="1555.88" y="447.5" >a..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (932,272 bytes, 0.08%)</title><rect x="1577.8" y="309" width="1.4" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1580.77" y="319.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (102,072,320 bytes, 8.93%)</title><rect x="730.4" y="133" width="159.0" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="733.41" y="143.5" >arrow::BaseMemoryPoo..</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;std::function&lt;bool ()&gt; (), run(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;)::{lambda()#7}&gt;::_M_invoke(std::_Any_data const&amp;) (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="533" width="1780.0" height="15.0" fill="rgb(0,220,127)" rx="2" ry="2" />
+<text  x="13.00" y="543.5" >std::_Function_handler&lt;std::function&lt;bool ()&gt; (), run(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;)::{lambda()#7}&gt;::_M_invoke(std::_Any_data const&amp;)</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (5,283,840 bytes, 0.46%)</title><rect x="231.0" y="261" width="8.2" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="233.97" y="271.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (102,072,320 bytes, 8.93%)</title><rect x="730.4" y="149" width="159.0" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="733.41" y="159.5" >arrow::PoolBuffer::R..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="261" width="3.2" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="99.32" y="271.5" ></text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="181" width="3.0" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="242.20" y="191.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (2,097,152 bytes, 0.18%)</title><rect x="923.4" y="229" width="3.3" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="926.41" y="239.5" ></text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="197" width="3.0" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="242.20" y="207.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="165" width="3.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="242.20" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="149" width="16.5" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1184.88" y="159.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (8,368,148 bytes, 0.73%)</title><rect x="217.9" y="197" width="13.1" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="220.93" y="207.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const (924,412,950 bytes, 80.90%)</title><rect x="112.9" y="469" width="1440.0" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="115.93" y="479.5" >graphar::EdgeChunkWriter::WriteChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (8,478,720 bytes, 0.74%)</title><rect x="1084.4" y="165" width="13.2" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="1087.36" y="175.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (7,519,516 bytes, 0.66%)</title><rect x="889.4" y="277" width="11.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="892.41" y="287.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="341" width="24.9" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1555.88" y="351.5" >_..</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)::{lambda(long, long)#1}::operator()(long, long) const (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="389" width="776.5" height="15.0" fill="rgb(0,197,31)" rx="2" ry="2" />
+<text  x="115.93" y="399.5" >parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)::{lambda(long, long)#1}::operator()(l..</text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (19,089,254 bytes, 1.67%)</title><rect x="188.2" y="181" width="29.7" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="191.20" y="191.5" >ZS..</text>
+</g>
+<g >
+<title>arrow::compute::internal::(anonymous namespace)::TableSorter::SortInternal() (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="389" width="212.2" height="15.0" fill="rgb(0,239,209)" rx="2" ry="2" />
+<text  x="1580.77" y="399.5" >arrow::compute::internal::(..</text>
+</g>
+<g >
+<title>all (1,142,716,602 bytes, 100%)</title><rect x="10.0" y="629" width="1780.0" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="13.00" y="639.5" ></text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (19,089,254 bytes, 1.67%)</title><rect x="188.2" y="197" width="29.7" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="191.20" y="207.5" >ZS..</text>
+</g>
+<g >
+<title>arrow::NumericBuilder&lt;arrow::Int64Type&gt;::Resize(long) (460,800 bytes, 0.04%)</title><rect x="10.0" y="485" width="0.7" height="15.0" fill="rgb(0,204,59)" rx="2" ry="2" />
+<text  x="13.00" y="495.5" ></text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (7,991,752 bytes, 0.70%)</title><rect x="77.2" y="213" width="12.5" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="80.22" y="223.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="181" width="113.5" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="484.61" y="191.5" >arrow::BufferB..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="117" width="38.5" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1113.77" y="127.5" >ZST..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (33,244,016 bytes, 2.91%)</title><rect x="1097.6" y="165" width="51.7" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1100.57" y="175.5" >parqu..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteLevels(long, short const*, short const*) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="261" width="13.4" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="102.54" y="271.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (26,783,638 bytes, 2.34%)</title><rect x="439.8" y="165" width="41.7" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="442.81" y="175.5" >par..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (8,478,720 bytes, 0.74%)</title><rect x="1097.6" y="133" width="13.2" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="1100.57" y="143.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="197" width="3.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="99.32" y="207.5" ></text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (3,995,876 bytes, 0.35%)</title><rect x="77.2" y="197" width="6.2" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="80.22" y="207.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (103,378,944 bytes, 9.05%)</title><rect x="1391.9" y="101" width="161.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1394.85" y="111.5" >__memmove_chk_avx512..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (26,783,638 bytes, 2.34%)</title><rect x="439.8" y="117" width="41.7" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="442.81" y="127.5" >ZST..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (26,783,638 bytes, 2.34%)</title><rect x="439.8" y="101" width="41.7" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="442.81" y="111.5" >ZST..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (8,955,518 bytes, 0.78%)</title><rect x="923.4" y="277" width="14.0" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="926.41" y="287.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="101" width="27.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1219.25" y="111.5" >_..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (11,042,816 bytes, 0.97%)</title><rect x="369.0" y="181" width="17.2" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="371.98" y="191.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (2,097,152 bytes, 0.18%)</title><rect x="923.4" y="213" width="3.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="926.41" y="223.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (103,378,944 bytes, 9.05%)</title><rect x="1391.9" y="149" width="161.0" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="1394.85" y="159.5" >arrow::PoolBuffer::R..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (77,113,042 bytes, 6.75%)</title><rect x="242.2" y="197" width="120.1" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="245.17" y="207.5" >__memmove_chk_..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (8,478,720 bytes, 0.74%)</title><rect x="1084.4" y="133" width="13.2" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="1087.36" y="143.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::Close() (22,325,940 bytes, 1.95%)</title><rect x="64.8" y="373" width="34.7" height="15.0" fill="rgb(0,229,166)" rx="2" ry="2" />
+<text  x="67.76" y="383.5" >pa..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,421,440 bytes, 1.00%)</title><rect x="170.4" y="277" width="17.8" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="173.40" y="287.5" ></text>
+</g>
+<g >
+<title>void std::__merge_sort_loop&lt;unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt; &gt;(unsigned long*, unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt;) (1,431,792 bytes, 0.13%)</title><rect x="1579.2" y="293" width="2.3" height="15.0" fill="rgb(0,194,18)" rx="2" ry="2" />
+<text  x="1582.23" y="303.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::Close() (82,966,664 bytes, 7.26%)</title><rect x="112.9" y="341" width="129.3" height="15.0" fill="rgb(0,229,166)" rx="2" ry="2" />
+<text  x="115.93" y="351.5" >parquet::ColumnW..</text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="213" width="3.2" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="99.32" y="223.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (7,529,778 bytes, 0.66%)</title><rect x="469.8" y="85" width="11.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="472.80" y="95.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (8,478,720 bytes, 0.74%)</title><rect x="1097.6" y="117" width="13.2" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="1100.57" y="127.5" ></text>
+</g>
+<g >
+<title>std::_Function_handler&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;), parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)::{lambda(parquet::arrow::MultipathLevelBuilderResult const&amp;)#1}&gt;::_M_invoke(std::_Any_data const&amp;, parquet::arrow::MultipathLevelBuilderResult const&amp;) (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="309" width="647.2" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="245.17" y="319.5" >std::_Function_handler&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (270,336 bytes, 0.02%)</title><rect x="95.9" y="277" width="0.4" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="98.89" y="287.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteDictionaryPage() (8,955,518 bytes, 0.78%)</title><rect x="923.4" y="309" width="14.0" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="926.41" y="319.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrow(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="293" width="647.2" height="15.0" fill="rgb(0,225,148)" rx="2" ry="2" />
+<text  x="245.17" y="303.5" >parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArro..</text>
+</g>
+<g >
+<title>graphar::FileSystem::WriteTableToFile(std::shared_ptr&lt;arrow::Table&gt; const&amp;, graphar::FileType, std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, std::shared_ptr&lt;graphar::WriterOptions&gt; const&amp;) const (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="469" width="48.1" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="67.76" y="479.5" >grap..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (38,878,842 bytes, 3.40%)</title><rect x="170.4" y="293" width="60.6" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="173.40" y="303.5" >parque..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::FallbackToPlainEncoding() (42,946,682 bytes, 3.76%)</title><rect x="1149.3" y="213" width="66.9" height="15.0" fill="rgb(0,221,130)" rx="2" ry="2" />
+<text  x="1152.35" y="223.5" >parquet..</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*) (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="357" width="776.5" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="115.93" y="367.5" >parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteLevels(long, short const*, short const*) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="229" width="113.5" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="484.61" y="239.5" >parquet::Typed..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages() (21,824,506 bytes, 1.91%)</title><rect x="889.4" y="309" width="34.0" height="15.0" fill="rgb(0,219,121)" rx="2" ry="2" />
+<text  x="892.41" y="319.5" >pa..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="149" width="27.2" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="1219.25" y="159.5" >a..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (11,059,200 bytes, 0.97%)</title><rect x="386.2" y="149" width="17.2" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="389.18" y="159.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)::{lambda(long, long)#1}::operator()(long, long) const (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="373" width="663.5" height="15.0" fill="rgb(0,197,31)" rx="2" ry="2" />
+<text  x="892.41" y="383.5" >parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)::{lambda(long, long)#..</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr&lt;arrow::ChunkedArray&gt; const&amp;, long, long) (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="405" width="48.1" height="15.0" fill="rgb(0,220,129)" rx="2" ry="2" />
+<text  x="67.76" y="415.5" >parq..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="149" width="113.5" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="484.61" y="159.5" >arrow::PoolBuf..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrowDense(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="277" width="647.2" height="15.0" fill="rgb(0,227,158)" rx="2" ry="2" />
+<text  x="245.17" y="287.5" >parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArro..</text>
+</g>
+<g >
+<title>ZSTD_compress (6,741,526 bytes, 0.59%)</title><rect x="912.9" y="229" width="10.5" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="915.90" y="239.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;) (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="341" width="647.2" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="245.17" y="351.5" >parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, std::f..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (103,510,818 bytes, 9.06%)</title><rect x="242.2" y="213" width="161.2" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="245.17" y="223.5" >parquet::ColumnWrite..</text>
+</g>
+<g >
+<title>void std::__stable_sort_adaptive&lt;unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt; &gt;(unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt;) (133,879,888 bytes, 11.72%)</title><rect x="1581.5" y="341" width="208.5" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="1584.46" y="351.5" >void std::__stable_sort_ada..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="277" width="3.2" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="99.32" y="287.5" ></text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;&gt;(long, long, parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;) (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="245" width="647.2" height="15.0" fill="rgb(0,224,144)" rx="2" ry="2" />
+<text  x="245.17" y="255.5" >void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrow(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="277" width="615.5" height="15.0" fill="rgb(0,225,148)" rx="2" ry="2" />
+<text  x="940.36" y="287.5" >parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::Writ..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="101" width="38.5" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="1113.77" y="111.5" >ZST..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (95,275,328 bytes, 8.34%)</title><rect x="1243.4" y="181" width="148.5" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1246.44" y="191.5" >__memmove_chk_avx5..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (31,476,920 bytes, 2.75%)</title><rect x="1149.3" y="181" width="49.1" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="1152.35" y="191.5" >parq..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="85" width="16.5" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="1184.88" y="95.5" ></text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (6,741,526 bytes, 0.59%)</title><rect x="912.9" y="165" width="10.5" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="915.90" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (19,987,948 bytes, 1.75%)</title><rect x="64.8" y="341" width="31.1" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="67.76" y="351.5" >pa..</text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::PlainEncoder&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::Put(long const*, int) (198,654,272 bytes, 17.38%)</title><rect x="1243.4" y="197" width="309.5" height="15.0" fill="rgb(0,233,180)" rx="2" ry="2" />
+<text  x="1246.44" y="207.5" >parquet::(anonymous namespace)::PlainEnco..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (27,457,402 bytes, 2.40%)</title><rect x="188.2" y="261" width="42.8" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="191.20" y="271.5" >arro..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (126,922 bytes, 0.01%)</title><rect x="912.9" y="133" width="0.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="915.90" y="143.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::Close() (30,780,024 bytes, 2.69%)</title><rect x="889.4" y="325" width="48.0" height="15.0" fill="rgb(0,229,166)" rx="2" ry="2" />
+<text  x="892.41" y="335.5" >parq..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::CommitWriteAndCheckPageLimit(long, long, long, bool) (103,510,818 bytes, 9.06%)</title><rect x="242.2" y="229" width="161.2" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="245.17" y="239.5" >parquet::TypedColumn..</text>
+</g>
+<g >
+<title>arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::SortIndices(arrow::Table const&amp;, arrow::compute::SortOptions const&amp;, arrow::compute::ExecContext*) const [clone .isra.0] (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="405" width="212.2" height="15.0" fill="rgb(0,205,63)" rx="2" ry="2" />
+<text  x="1580.77" y="415.5" >arrow::compute::internal::(..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (41,722,736 bytes, 3.65%)</title><rect x="1084.4" y="181" width="64.9" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="1087.36" y="191.5" >parquet..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (11,042,816 bytes, 0.97%)</title><rect x="369.0" y="149" width="17.2" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="371.98" y="159.5" ></text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;&gt;(long, long, parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="277" width="13.4" height="15.0" fill="rgb(0,224,144)" rx="2" ry="2" />
+<text  x="102.54" y="287.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::WriteTable(arrow::Table const&amp;, arrow::MemoryPool*, std::shared_ptr&lt;arrow::io::OutputStream&gt;, long, std::shared_ptr&lt;parquet::WriterProperties&gt;, std::shared_ptr&lt;parquet::ArrowWriterProperties&gt;) (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="405" width="663.5" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="892.41" y="415.5" >parquet::arrow::WriteTable(arrow::Table const&amp;, arrow::MemoryPool*, std::shared_ptr&lt;arrow::..</text>
+</g>
+<g >
+<title>graphar::FileSystem::WriteTableToFile(std::shared_ptr&lt;arrow::Table&gt; const&amp;, graphar::FileType, std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, std::shared_ptr&lt;graphar::WriterOptions&gt; const&amp;) const (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="437" width="776.5" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="115.93" y="447.5" >graphar::FileSystem::WriteTableToFile(std::shared_ptr&lt;arrow::Table&gt; const&amp;, graphar::FileType, std::__cxx11..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Append(void const*, long) (103,378,944 bytes, 9.05%)</title><rect x="1391.9" y="181" width="161.0" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="1394.85" y="191.5" >arrow::BufferBuilder..</text>
+</g>
+<g >
+<title>parquet::arrow::WriteTable(arrow::Table const&amp;, arrow::MemoryPool*, std::shared_ptr&lt;arrow::io::OutputStream&gt;, long, std::shared_ptr&lt;parquet::WriterProperties&gt;, std::shared_ptr&lt;parquet::ArrowWriterProperties&gt;) (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="453" width="48.1" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="67.76" y="463.5" >parq..</text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::getOffsetTable(std::shared_ptr&lt;arrow::Table&gt; const&amp;, std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, long) const (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="485" width="24.9" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="1555.88" y="495.5" >g..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="165" width="27.2" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="1219.25" y="175.5" >a..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (20,882,900 bytes, 1.83%)</title><rect x="1165.9" y="165" width="32.5" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="1168.85" y="175.5" >pa..</text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="501" width="1780.0" height="15.0" fill="rgb(0,238,203)" rx="2" ry="2" />
+<text  x="13.00" y="511.5" >graphar::EdgeChunkWriter::SortAndWriteTable(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const</text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="85" width="17.8" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1201.38" y="95.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="117" width="113.5" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="484.61" y="127.5" >__memmove_chk_..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (26,783,638 bytes, 2.34%)</title><rect x="439.8" y="149" width="41.7" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="442.81" y="159.5" >arr..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (3,995,876 bytes, 0.35%)</title><rect x="89.7" y="229" width="6.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="92.67" y="239.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long) (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="437" width="48.1" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="67.76" y="447.5" >parq..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="37" width="16.5" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1184.88" y="47.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="165" width="113.5" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="484.61" y="175.5" >arrow::PoolBuf..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteValues(long const*, long, long) (188,952,096 bytes, 16.54%)</title><rect x="595.1" y="229" width="294.3" height="15.0" fill="rgb(0,237,199)" rx="2" ry="2" />
+<text  x="598.08" y="239.5" >parquet::TypedColumnWriterImpl&lt;parquet:..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (4,000,300 bytes, 0.35%)</title><rect x="64.8" y="325" width="6.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="67.76" y="335.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WritePropertyChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="453" width="663.5" height="15.0" fill="rgb(0,230,170)" rx="2" ry="2" />
+<text  x="892.41" y="463.5" >graphar::EdgeChunkWriter::WritePropertyChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, lo..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="133" width="16.5" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="1184.88" y="143.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,042,816 bytes, 0.97%)</title><rect x="369.0" y="133" width="17.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="371.98" y="143.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (270,336 bytes, 0.02%)</title><rect x="95.9" y="293" width="0.4" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="98.89" y="303.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (34,693,120 bytes, 3.04%)</title><rect x="10.7" y="437" width="54.1" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="13.72" y="447.5" >arrow..</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr&lt;arrow::ChunkedArray&gt; const&amp;, long, long) (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="357" width="663.5" height="15.0" fill="rgb(0,220,129)" rx="2" ry="2" />
+<text  x="892.41" y="367.5" >parquet::arrow::FileWriterImpl::WriteColumnChunk(std::shared_ptr&lt;arrow::ChunkedArray&gt; const..</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*) (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="389" width="48.1" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="67.76" y="399.5" >parq..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (102,072,320 bytes, 8.93%)</title><rect x="730.4" y="181" width="159.0" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="733.41" y="191.5" >arrow::BufferBuilder..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (21,824,506 bytes, 1.91%)</title><rect x="889.4" y="293" width="34.0" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="892.41" y="303.5" >pa..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (6,614,604 bytes, 0.58%)</title><rect x="913.1" y="149" width="10.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="916.10" y="159.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Append(void const*, long) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="181" width="27.2" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="1219.25" y="191.5" >a..</text>
+</g>
+<g >
+<title>parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="373" width="13.4" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="102.54" y="383.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (15,987,648 bytes, 1.40%)</title><rect x="71.0" y="325" width="24.9" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="73.99" y="335.5" >p..</text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="181" width="10.7" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="929.67" y="191.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (79,999,936 bytes, 7.00%)</title><rect x="1581.5" y="325" width="124.6" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1584.46" y="335.5" >__memmove_chk_a..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (565,248 bytes, 0.05%)</title><rect x="912.0" y="213" width="0.9" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="915.02" y="223.5" ></text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (7,529,778 bytes, 0.66%)</title><rect x="439.8" y="53" width="11.7" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="442.81" y="63.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteDictionaryPage() (7,193,808 bytes, 0.63%)</title><rect x="231.0" y="325" width="11.2" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="233.97" y="335.5" ></text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="245" width="3.2" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="99.32" y="255.5" ></text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="197" width="10.7" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="929.67" y="207.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (102,072,320 bytes, 8.93%)</title><rect x="730.4" y="165" width="159.0" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="733.41" y="175.5" >arrow::PoolBuffer::R..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="229" width="10.7" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="929.67" y="239.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*) (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="341" width="663.5" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="892.41" y="351.5" >parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContex..</text>
+</g>
+<g >
+<title>ZSTD_compress (27,457,402 bytes, 2.40%)</title><rect x="188.2" y="245" width="42.8" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="191.20" y="255.5" >ZSTD..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (136,094,576 bytes, 11.91%)</title><rect x="937.4" y="197" width="211.9" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="940.36" y="207.5" >parquet::ColumnWriterImpl::..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Append(void const*, long) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="229" width="13.4" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="102.54" y="239.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="181" width="13.4" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="102.54" y="191.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="133" width="38.5" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1113.77" y="143.5" >ZST..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (6,741,526 bytes, 0.59%)</title><rect x="912.9" y="197" width="10.5" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="915.90" y="207.5" ></text>
+</g>
+<g >
+<title>arrow::TypedBufferBuilder&lt;bool, void&gt;::Resize(long, bool) (460,800 bytes, 0.04%)</title><rect x="10.0" y="469" width="0.7" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="13.00" y="479.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="245" width="10.7" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="929.67" y="255.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="261" width="3.0" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="242.20" y="271.5" ></text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (19,253,860 bytes, 1.68%)</title><rect x="439.8" y="85" width="30.0" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="442.81" y="95.5" >ZS..</text>
+</g>
+<g >
+<title>void std::__merge_sort_loop&lt;unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt; &gt;(unsigned long*, unsigned long*, unsigned long*, long, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt;) (53,879,952 bytes, 4.72%)</title><rect x="1706.1" y="309" width="83.9" height="15.0" fill="rgb(0,194,18)" rx="2" ry="2" />
+<text  x="1709.07" y="319.5" >void std:..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,059,200 bytes, 0.97%)</title><rect x="386.2" y="117" width="17.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="389.18" y="127.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="149" width="10.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="929.67" y="159.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::WriteDictionaryPage(parquet::DictionaryPage const&amp;) (8,955,518 bytes, 0.78%)</title><rect x="923.4" y="293" width="14.0" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="926.41" y="303.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="149" width="17.8" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="1201.38" y="159.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (34,693,120 bytes, 3.04%)</title><rect x="10.7" y="453" width="54.1" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="13.72" y="463.5" >arrow..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::WriteDictionaryPage(parquet::DictionaryPage const&amp;) (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="181" width="17.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1201.38" y="191.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (26,397,776 bytes, 2.31%)</title><rect x="362.3" y="197" width="41.1" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="365.29" y="207.5" >par..</text>
+</g>
+<g >
+<title>parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;) (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="325" width="615.5" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="940.36" y="335.5" >parquet::arrow::MultipathLevelBuilderImpl::Write(int, parquet::ArrowWriteContext*, s..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (3,995,876 bytes, 0.35%)</title><rect x="83.4" y="197" width="6.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="86.45" y="207.5" ></text>
+</g>
+<g >
+<title>void std::__merge_sort_with_buffer&lt;unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt; &gt;(unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt;) (1,431,792 bytes, 0.13%)</title><rect x="1579.2" y="309" width="2.3" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="1582.23" y="319.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="149" width="13.4" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="102.54" y="159.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::PlainEncoder&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::Put(long const*, int) (188,952,096 bytes, 16.54%)</title><rect x="595.1" y="213" width="294.3" height="15.0" fill="rgb(0,233,180)" rx="2" ry="2" />
+<text  x="598.08" y="223.5" >parquet::(anonymous namespace)::PlainEn..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Finish(bool) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="421" width="24.9" height="15.0" fill="rgb(0,210,86)" rx="2" ry="2" />
+<text  x="1555.88" y="431.5" >a..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::WriteDictionaryPage(parquet::DictionaryPage const&amp;) (2,337,992 bytes, 0.20%)</title><rect x="95.9" y="341" width="3.6" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="98.89" y="351.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WritePropertyChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, std::shared_ptr&lt;graphar::PropertyGroup&gt; const&amp;, long, long, graphar::ValidateLevel) const (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="437" width="663.5" height="15.0" fill="rgb(0,211,92)" rx="2" ry="2" />
+<text  x="892.41" y="447.5" >graphar::EdgeChunkWriter::WritePropertyChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, std::sha..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteDictionaryPage() (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="197" width="17.8" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="1201.38" y="207.5" ></text>
+</g>
+<g >
+<title>std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;::operator()(parquet::arrow::MultipathLevelBuilderResult const&amp;) const (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="325" width="647.2" height="15.0" fill="rgb(0,215,105)" rx="2" ry="2" />
+<text  x="245.17" y="335.5" >std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;::operat..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (460,800 bytes, 0.04%)</title><rect x="10.0" y="389" width="0.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="13.00" y="399.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="373" width="24.9" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="1555.88" y="383.5" >a..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (103,378,944 bytes, 9.05%)</title><rect x="1391.9" y="133" width="161.0" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="1394.85" y="143.5" >arrow::PoolBuffer::R..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (565,248 bytes, 0.05%)</title><rect x="911.1" y="245" width="0.9" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="914.14" y="255.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages() (75,772,856 bytes, 6.63%)</title><rect x="112.9" y="325" width="118.1" height="15.0" fill="rgb(0,219,121)" rx="2" ry="2" />
+<text  x="115.93" y="335.5" >parquet::Colum..</text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="213" width="3.0" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="242.20" y="223.5" ></text>
+</g>
+<g >
+<title>ZSTD_generateSequences (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="229" width="3.0" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="242.20" y="239.5" ></text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="101" width="16.5" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1184.88" y="111.5" ></text>
+</g>
+<g >
+<title>void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;&gt;(long, long, parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteBatchInternal(long, short const*, short const*, long const*)::{lambda(long, long, bool)#1}&amp;) (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="229" width="615.5" height="15.0" fill="rgb(0,224,144)" rx="2" ry="2" />
+<text  x="940.36" y="239.5" >void parquet::DoInBatches&lt;parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parq..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (4,295,760 bytes, 0.38%)</title><rect x="362.3" y="181" width="6.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="365.29" y="191.5" ></text>
+</g>
+<g >
+<title>std::function&lt;std::function&lt;bool ()&gt; ()&gt;::operator()() const (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="549" width="1780.0" height="15.0" fill="rgb(0,211,89)" rx="2" ry="2" />
+<text  x="13.00" y="559.5" >std::function&lt;std::function&lt;bool ()&gt; ()&gt;::operator()() const</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (86,879,776 bytes, 7.60%)</title><rect x="595.1" y="197" width="135.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="598.08" y="207.5" >__memmove_chk_avx..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (11,987,628 bytes, 1.05%)</title><rect x="77.2" y="261" width="18.7" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="80.22" y="271.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (11,059,200 bytes, 0.97%)</title><rect x="386.2" y="181" width="17.2" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="389.18" y="191.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (14,304,990 bytes, 1.25%)</title><rect x="901.1" y="277" width="22.3" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="904.12" y="287.5" >p..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (2,337,992 bytes, 0.20%)</title><rect x="95.9" y="325" width="3.6" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="98.89" y="335.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="165" width="17.8" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1201.38" y="175.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (565,248 bytes, 0.05%)</title><rect x="912.0" y="197" width="0.9" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="915.02" y="207.5" ></text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (7,991,752 bytes, 0.70%)</title><rect x="77.2" y="229" width="12.5" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="80.22" y="239.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (10,594,020 bytes, 0.93%)</title><rect x="1149.3" y="165" width="16.6" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1152.35" y="175.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (565,248 bytes, 0.05%)</title><rect x="912.0" y="229" width="0.9" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="915.02" y="239.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (1,431,792 bytes, 0.13%)</title><rect x="1579.2" y="277" width="2.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1582.23" y="287.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)::{lambda(long, long)#1}::operator()(long, long) const (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="421" width="48.1" height="15.0" fill="rgb(0,197,31)" rx="2" ry="2" />
+<text  x="67.76" y="431.5" >parq..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (6,432,968 bytes, 0.56%)</title><rect x="901.1" y="261" width="10.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="904.12" y="271.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (270,336 bytes, 0.02%)</title><rect x="95.9" y="261" width="0.4" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="98.89" y="271.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (36,894,014 bytes, 3.23%)</title><rect x="112.9" y="293" width="57.5" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="115.93" y="303.5" >__memm..</text>
+</g>
+<g >
+<title>ZSTD_compress (26,783,638 bytes, 2.34%)</title><rect x="439.8" y="133" width="41.7" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="442.81" y="143.5" >ZST..</text>
+</g>
+<g >
+<title>std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;::operator()(parquet::arrow::MultipathLevelBuilderResult const&amp;) const (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="309" width="615.5" height="15.0" fill="rgb(0,215,105)" rx="2" ry="2" />
+<text  x="940.36" y="319.5" >std::function&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;)&gt;::o..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="149" width="38.5" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="1113.77" y="159.5" >arr..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (5,283,840 bytes, 0.46%)</title><rect x="231.0" y="277" width="8.2" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="233.97" y="287.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (7,529,778 bytes, 0.66%)</title><rect x="439.8" y="37" width="11.7" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="442.81" y="47.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::(anonymous namespace)::SortIndicesMetaFunction::ExecuteImpl(std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt; const&amp;, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="421" width="212.2" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1580.77" y="431.5" >arrow::compute::internal::(..</text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteOffsetChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, graphar::ValidateLevel) const (30,927,540 bytes, 2.71%)</title><rect x="64.8" y="485" width="48.1" height="15.0" fill="rgb(0,202,54)" rx="2" ry="2" />
+<text  x="67.76" y="495.5" >grap..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="37" width="17.8" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1201.38" y="47.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (460,800 bytes, 0.04%)</title><rect x="10.0" y="437" width="0.7" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="13.00" y="447.5" ></text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="245" width="3.0" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="242.20" y="255.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (460,800 bytes, 0.04%)</title><rect x="10.0" y="405" width="0.7" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="13.00" y="415.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (565,248 bytes, 0.05%)</title><rect x="911.1" y="213" width="0.9" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="914.14" y="223.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteTable(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const (924,412,950 bytes, 80.90%)</title><rect x="112.9" y="485" width="1440.0" height="15.0" fill="rgb(0,204,58)" rx="2" ry="2" />
+<text  x="115.93" y="495.5" >graphar::EdgeChunkWriter::WriteTable(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const</text>
+</g>
+<g >
+<title>arrow::compute::MetaFunction::Execute(std::vector&lt;arrow::Datum, std::allocator&lt;arrow::Datum&gt; &gt; const&amp;, arrow::compute::FunctionOptions const*, arrow::compute::ExecContext*) const (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="437" width="212.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1580.77" y="447.5" >arrow::compute::MetaFunctio..</text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="117" width="17.8" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="1201.38" y="127.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,724,082 bytes, 1.03%)</title><rect x="451.5" y="53" width="18.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="454.54" y="63.5" ></text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (10,721,106 bytes, 0.94%)</title><rect x="188.2" y="165" width="16.7" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="191.20" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (75,772,856 bytes, 6.63%)</title><rect x="112.9" y="309" width="118.1" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="115.93" y="319.5" >parquet::Colum..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Append(void const*, long) (102,072,320 bytes, 8.93%)</title><rect x="730.4" y="197" width="159.0" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="733.41" y="207.5" >arrow::BufferBuilder..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (11,987,628 bytes, 1.05%)</title><rect x="77.2" y="309" width="18.7" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="80.22" y="319.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="309" width="3.2" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="99.32" y="319.5" ></text>
+</g>
+<g >
+<title>arrow::compute::SortIndices(arrow::Datum const&amp;, arrow::compute::SortOptions const&amp;, arrow::compute::ExecContext*) (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="469" width="212.2" height="15.0" fill="rgb(0,210,88)" rx="2" ry="2" />
+<text  x="1580.77" y="479.5" >arrow::compute::SortIndices..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="357" width="24.9" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="1555.88" y="367.5" >a..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (8,478,720 bytes, 0.74%)</title><rect x="1097.6" y="149" width="13.2" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="1100.57" y="159.5" ></text>
+</g>
+<g >
+<title>ZSTD_generateSequences (27,457,402 bytes, 2.40%)</title><rect x="188.2" y="213" width="42.8" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="191.20" y="223.5" >ZSTD..</text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (6,741,526 bytes, 0.59%)</title><rect x="912.9" y="181" width="10.5" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="915.90" y="191.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (460,800 bytes, 0.04%)</title><rect x="10.0" y="421" width="0.7" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="13.00" y="431.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long) (2,364,064 bytes, 0.21%)</title><rect x="1577.8" y="341" width="3.7" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1580.77" y="351.5" ></text>
+</g>
+<g >
+<title>std::error_code::default_error_condition() const (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="581" width="1780.0" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="13.00" y="591.5" >std::error_code::default_error_condition() const</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (8,478,720 bytes, 0.74%)</title><rect x="1084.4" y="149" width="13.2" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="1087.36" y="159.5" ></text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (126,922 bytes, 0.01%)</title><rect x="912.9" y="149" width="0.2" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="915.90" y="159.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (6,858,366 bytes, 0.60%)</title><rect x="926.7" y="261" width="10.7" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="929.67" y="271.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrowDense(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="309" width="13.4" height="15.0" fill="rgb(0,227,158)" rx="2" ry="2" />
+<text  x="102.54" y="319.5" ></text>
+</g>
+<g >
+<title>graphar::FileSystem::WriteTableToFile(std::shared_ptr&lt;arrow::Table&gt; const&amp;, graphar::FileType, std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, std::shared_ptr&lt;graphar::WriterOptions&gt; const&amp;) const (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="421" width="663.5" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="892.41" y="431.5" >graphar::FileSystem::WriteTableToFile(std::shared_ptr&lt;arrow::Table&gt; const&amp;, graphar::FileTy..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,646,764 bytes, 1.02%)</title><rect x="421.7" y="165" width="18.1" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="424.67" y="175.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (565,248 bytes, 0.05%)</title><rect x="912.0" y="245" width="0.9" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="915.02" y="255.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (11,987,628 bytes, 1.05%)</title><rect x="77.2" y="277" width="18.7" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="80.22" y="287.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::WriteDefinitionLevels(long, short const*) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="197" width="27.2" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="1219.25" y="207.5" >p..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (2,097,152 bytes, 0.18%)</title><rect x="923.4" y="261" width="3.3" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="926.41" y="271.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="133" width="17.8" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1201.38" y="143.5" ></text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="69" width="17.8" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="1201.38" y="79.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (8,368,148 bytes, 0.73%)</title><rect x="204.9" y="165" width="13.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="207.90" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages() (50,154,228 bytes, 4.39%)</title><rect x="403.4" y="213" width="78.1" height="15.0" fill="rgb(0,219,121)" rx="2" ry="2" />
+<text  x="406.41" y="223.5" >parquet::..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (5,283,840 bytes, 0.46%)</title><rect x="231.0" y="245" width="8.2" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="233.97" y="255.5" ></text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (103,378,944 bytes, 9.05%)</title><rect x="1391.9" y="165" width="161.0" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="1394.85" y="175.5" >arrow::BufferBuilder..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (10,288,576 bytes, 0.90%)</title><rect x="1165.9" y="149" width="16.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1168.85" y="159.5" ></text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (19,253,860 bytes, 1.68%)</title><rect x="439.8" y="69" width="30.0" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="442.81" y="79.5" >ZS..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::BuildDataPageV1(long, long, long, std::shared_ptr&lt;arrow::Buffer&gt; const&amp;) (38,430,402 bytes, 3.36%)</title><rect x="421.7" y="181" width="59.8" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="424.67" y="191.5" >parque..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (270,336 bytes, 0.02%)</title><rect x="95.9" y="309" width="0.4" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="98.89" y="319.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::FallbackToPlainEncoding() (50,201,258 bytes, 4.39%)</title><rect x="403.4" y="229" width="78.2" height="15.0" fill="rgb(0,221,130)" rx="2" ry="2" />
+<text  x="406.41" y="239.5" >parquet::..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Finish(std::shared_ptr&lt;arrow::Buffer&gt;*, bool) (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="405" width="24.9" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1555.88" y="415.5" >a..</text>
+</g>
+<g >
+<title>arrow::TypedBufferBuilder&lt;long, void&gt;::Resize(long, bool) (34,693,120 bytes, 3.04%)</title><rect x="10.7" y="485" width="54.1" height="15.0" fill="rgb(0,199,40)" rx="2" ry="2" />
+<text  x="13.72" y="495.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (1,909,968 bytes, 0.17%)</title><rect x="239.2" y="277" width="3.0" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="242.20" y="287.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (8,478,720 bytes, 0.74%)</title><rect x="1084.4" y="117" width="13.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1087.36" y="127.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (34,693,120 bytes, 3.04%)</title><rect x="10.7" y="405" width="54.1" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="13.72" y="415.5" >__mem..</text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="69" width="38.5" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="1113.77" y="79.5" >ZST..</text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="69" width="16.5" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1184.88" y="79.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::WriteDefinitionLevels(long, short const*) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="245" width="13.4" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="102.54" y="255.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (11,059,200 bytes, 0.97%)</title><rect x="386.2" y="165" width="17.2" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="389.18" y="175.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::Compress(arrow::Buffer const&amp;, arrow::ResizableBuffer*) (7,193,808 bytes, 0.63%)</title><rect x="231.0" y="293" width="11.2" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="233.97" y="303.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (10,594,324 bytes, 0.93%)</title><rect x="1181.9" y="117" width="16.5" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="1184.88" y="127.5" ></text>
+</g>
+<g >
+<title>std::_Function_handler&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;), parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)::{lambda(parquet::arrow::MultipathLevelBuilderResult const&amp;)#1}&gt;::_M_invoke(std::_Any_data const&amp;, parquet::arrow::MultipathLevelBuilderResult const&amp;) (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="293" width="615.5" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="940.36" y="303.5" >std::_Function_handler&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult co..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (6,741,526 bytes, 0.59%)</title><rect x="912.9" y="245" width="10.5" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="915.90" y="255.5" ></text>
+</g>
+<g >
+<title>start_thread (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="597" width="1780.0" height="15.0" fill="rgb(0,197,31)" rx="2" ry="2" />
+<text  x="13.00" y="607.5" >start_thread</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrowDense(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="261" width="615.5" height="15.0" fill="rgb(0,227,158)" rx="2" ry="2" />
+<text  x="940.36" y="271.5" >parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::Writ..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="133" width="27.2" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="1219.25" y="143.5" >a..</text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Compress(long, unsigned char const*, long, unsigned char*) (11,987,628 bytes, 1.05%)</title><rect x="77.2" y="293" width="18.7" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="80.22" y="303.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (565,248 bytes, 0.05%)</title><rect x="911.1" y="229" width="0.9" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="914.14" y="239.5" ></text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::FlushBufferedDataPages() (31,476,920 bytes, 2.75%)</title><rect x="1149.3" y="197" width="49.1" height="15.0" fill="rgb(0,219,121)" rx="2" ry="2" />
+<text  x="1152.35" y="207.5" >parq..</text>
+</g>
+<g >
+<title>Bench::WriteEdges(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, std::shared_ptr&lt;arrow::Table&gt; const&amp;) const (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="517" width="1780.0" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="13.00" y="527.5" >Bench::WriteEdges(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;, std::shared_ptr&lt;arrow::Table&gt; const&amp;) const</text>
+</g>
+<g >
+<title>arrow::ArrayBuilder::Finish() (15,978,240 bytes, 1.40%)</title><rect x="1552.9" y="469" width="24.9" height="15.0" fill="rgb(0,213,97)" rx="2" ry="2" />
+<text  x="1555.88" y="479.5" >a..</text>
+</g>
+<g >
+<title>std::_Function_handler&lt;arrow::Status (parquet::arrow::MultipathLevelBuilderResult const&amp;), parquet::arrow::(anonymous namespace)::ArrowColumnWriterV2::Write(parquet::ArrowWriteContext*)::{lambda(parquet::arrow::MultipathLevelBuilderResult const&amp;)#1}&gt;::_M_invoke(std::_Any_data const&amp;, parquet::arrow::MultipathLevelBuilderResult const&amp;) (8,601,600 bytes, 0.75%)</title><rect x="99.5" y="341" width="13.4" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="102.54" y="351.5" ></text>
+</g>
+<g >
+<title>ZSTD_compress (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="293" width="3.2" height="15.0" fill="rgb(0,226,153)" rx="2" ry="2" />
+<text  x="99.32" y="303.5" ></text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;run(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;)::{lambda()#8}&gt; &gt; &gt;::_M_run() (1,142,716,602 bytes, 100.00%)</title><rect x="10.0" y="565" width="1780.0" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="13.00" y="575.5" >std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;run(std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;)::{lambda()#8}&gt; &gt; &gt;::_M_run()</text>
+</g>
+<g >
+<title>void std::__stable_sort_adaptive&lt;unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt; &gt;(unsigned long*, unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt;) (2,364,064 bytes, 0.21%)</title><rect x="1577.8" y="325" width="3.7" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="1580.77" y="335.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteLevels(long, short const*, short const*) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="213" width="27.2" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="1219.25" y="223.5" >p..</text>
+</g>
+<g >
+<title>ZSTD_generateSequences (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="101" width="17.8" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="1201.38" y="111.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::WriteAdjListChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::ValidateLevel) const (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="453" width="776.5" height="15.0" fill="rgb(0,232,176)" rx="2" ry="2" />
+<text  x="115.93" y="463.5" >graphar::EdgeChunkWriter::WriteAdjListChunk(std::shared_ptr&lt;arrow::Table&gt; const&amp;, long, long, graphar::Vali..</text>
+</g>
+<g >
+<title>parquet::arrow::WriteTable(arrow::Table const&amp;, arrow::MemoryPool*, std::shared_ptr&lt;arrow::io::OutputStream&gt;, long, std::shared_ptr&lt;parquet::WriterProperties&gt;, std::shared_ptr&lt;parquet::ArrowWriterProperties&gt;) (498,478,196 bytes, 43.62%)</title><rect x="112.9" y="421" width="776.5" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="115.93" y="431.5" >parquet::arrow::WriteTable(arrow::Table const&amp;, arrow::MemoryPool*, std::shared_ptr&lt;arrow::io::OutputStream..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteDictionaryPage() (2,337,992 bytes, 0.20%)</title><rect x="95.9" y="357" width="3.6" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="98.89" y="367.5" ></text>
+</g>
+<g >
+<title>arrow::compute::internal::(anonymous namespace)::RadixRecordBatchSorter::Sort(long) (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="373" width="212.2" height="15.0" fill="rgb(0,216,110)" rx="2" ry="2" />
+<text  x="1580.77" y="383.5" >arrow::compute::internal::(..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::AddDataPage() (50,154,228 bytes, 4.39%)</title><rect x="403.4" y="197" width="78.1" height="15.0" fill="rgb(0,207,74)" rx="2" ry="2" />
+<text  x="406.41" y="207.5" >parquet::..</text>
+</g>
+<g >
+<title>ZDICT_addEntropyTablesFromBuffer (11,469,762 bytes, 1.00%)</title><rect x="1198.4" y="53" width="17.8" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="1201.38" y="63.5" ></text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrowZeroCopy(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (415,511,532 bytes, 36.36%)</title><rect x="242.2" y="261" width="647.2" height="15.0" fill="rgb(0,233,180)" rx="2" ry="2" />
+<text  x="245.17" y="271.5" >parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArro..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (102,072,320 bytes, 8.93%)</title><rect x="730.4" y="117" width="159.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="733.41" y="127.5" >__memmove_chk_avx512..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (11,723,826 bytes, 1.03%)</title><rect x="403.4" y="181" width="18.3" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="406.41" y="191.5" ></text>
+</g>
+<g >
+<title>ZSTD_writeSkippableFrame (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="85" width="38.5" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1113.77" y="95.5" >ZST..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::CommitWriteAndCheckPageLimit(long, long, long, bool) (136,094,576 bytes, 11.91%)</title><rect x="937.4" y="213" width="211.9" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="940.36" y="223.5" >parquet::TypedColumnWriterI..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (34,693,120 bytes, 3.04%)</title><rect x="10.7" y="469" width="54.1" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="13.72" y="479.5" >arrow..</text>
+</g>
+<g >
+<title>arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long) (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="357" width="212.2" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1580.77" y="367.5" >arrow::compute::internal::(..</text>
+</g>
+<g >
+<title>arrow::BufferBuilder::Resize(long, bool) (460,800 bytes, 0.04%)</title><rect x="10.0" y="453" width="0.7" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="13.00" y="463.5" ></text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (103,378,944 bytes, 9.05%)</title><rect x="1391.9" y="117" width="161.0" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="1394.85" y="127.5" >arrow::BaseMemoryPoo..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (94,371,840 bytes, 8.26%)</title><rect x="937.4" y="181" width="147.0" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="940.36" y="191.5" >__memmove_chk_avx5..</text>
+</g>
+<g >
+<title>parquet::SerializedPageWriter::WriteDictionaryPage(parquet::DictionaryPage const&amp;) (7,193,808 bytes, 0.63%)</title><rect x="231.0" y="309" width="11.2" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="233.97" y="319.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (24,765,296 bytes, 2.17%)</title><rect x="1110.8" y="37" width="38.5" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1113.77" y="47.5" >__m..</text>
+</g>
+<g >
+<title>parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long) (425,934,754 bytes, 37.27%)</title><rect x="889.4" y="389" width="663.5" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="892.41" y="399.5" >parquet::arrow::FileWriterImpl::WriteTable(arrow::Table const&amp;, long)</text>
+</g>
+<g >
+<title>void std::__merge_sort_with_buffer&lt;unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt; &gt;(unsigned long*, unsigned long*, unsigned long*, __gnu_cxx::__ops::_Iter_comp_iter&lt;arrow::compute::internal::(anonymous namespace)::ConcreteRecordBatchColumnSorter&lt;arrow::Int64Type&gt;::SortRange(unsigned long*, unsigned long*, long)::{lambda(unsigned long, unsigned long)#1}&gt;) (53,879,952 bytes, 4.72%)</title><rect x="1706.1" y="325" width="83.9" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="1709.07" y="335.5" >void std:..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (17,459,200 bytes, 1.53%)</title><rect x="1216.2" y="117" width="27.2" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="1219.25" y="127.5" >a..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Resize(long, bool) (565,248 bytes, 0.05%)</title><rect x="911.1" y="261" width="0.9" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="914.14" y="271.5" ></text>
+</g>
+<g >
+<title>ZSTD_mergeBlockDelimiters (2,067,656 bytes, 0.18%)</title><rect x="96.3" y="229" width="3.2" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="99.32" y="239.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (8,478,720 bytes, 0.74%)</title><rect x="1097.6" y="101" width="13.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1100.57" y="111.5" ></text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (11,042,816 bytes, 0.97%)</title><rect x="369.0" y="165" width="17.2" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="371.98" y="175.5" ></text>
+</g>
+<g >
+<title>ZSTD_compressCCtx (6,741,526 bytes, 0.59%)</title><rect x="912.9" y="213" width="10.5" height="15.0" fill="rgb(0,236,194)" rx="2" ry="2" />
+<text  x="915.90" y="223.5" ></text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (53,879,952 bytes, 4.72%)</title><rect x="1706.1" y="293" width="83.9" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="1709.07" y="303.5" >__memmove..</text>
+</g>
+<g >
+<title>arrow::PoolBuffer::Reserve(long) (2,097,152 bytes, 0.18%)</title><rect x="923.4" y="245" width="3.3" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="926.41" y="255.5" ></text>
+</g>
+<g >
+<title>graphar::EdgeChunkWriter::sortTable(std::shared_ptr&lt;arrow::Table&gt; const&amp;, std::__cxx11::basic_string&lt;char, std::char_traits&lt;char&gt;, std::allocator&lt;char&gt; &gt; const&amp;) (136,243,952 bytes, 11.92%)</title><rect x="1577.8" y="485" width="212.2" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="1580.77" y="495.5" >graphar::EdgeChunkWriter::s..</text>
+</g>
+<g >
+<title>parquet::ColumnWriterImpl::WriteDefinitionLevels(long, short const*) (72,847,360 bytes, 6.37%)</title><rect x="481.6" y="213" width="113.5" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="484.61" y="223.5" >parquet::Colum..</text>
+</g>
+<g >
+<title>arrow::BaseMemoryPoolImpl&lt;arrow::(anonymous namespace)::MimallocAllocator&gt;::Reallocate(long, long, long, unsigned char**) (34,693,120 bytes, 3.04%)</title><rect x="10.7" y="421" width="54.1" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="13.72" y="431.5" >arrow..</text>
+</g>
+<g >
+<title>parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::WriteArrowZeroCopy(short const*, short const*, long, arrow::Array const&amp;, parquet::ArrowWriteContext*, bool) (395,154,730 bytes, 34.58%)</title><rect x="937.4" y="245" width="615.5" height="15.0" fill="rgb(0,233,180)" rx="2" ry="2" />
+<text  x="940.36" y="255.5" >parquet::TypedColumnWriterImpl&lt;parquet::PhysicalType&lt;(parquet::Type::type)2&gt; &gt;::Writ..</text>
+</g>
+<g >
+<title>__memmove_chk_avx512_unaligned_erms (4,000,020 bytes, 0.35%)</title><rect x="71.0" y="309" width="6.2" height="15.0" fill="rgb(0,192,8)" rx="2" ry="2" />
+<text  x="73.99" y="319.5" ></text>
+</g>
+</g>
+</svg>

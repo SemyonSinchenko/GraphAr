@@ -1,0 +1,18 @@
+# started on Fri Dec 25 18:13:15 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench neighbors':
+
+           2853.11 msec task-clock                                                            
+              1617      context-switches                                                      
+                 0      cpu-migrations                                                        
+             10796      page-faults                                                           
+                 0      major-faults                                                          
+             10796      minor-faults                                                          
+
+       2.990873709 seconds time elapsed
+
+       2.773593000 seconds user
+       0.088210000 seconds sys
+
+

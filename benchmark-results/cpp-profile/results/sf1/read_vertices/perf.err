@@ -1,0 +1,43 @@
+Events disabled
+mark,start,4958.622326,rss_kb,42992,hwm_kb,42992
+Events enabled
+mark,stop,4958.718853,rss_kb,43824,hwm_kb,43824
+Events disabled
+mark,start,4958.736691,rss_kb,43824,hwm_kb,43824
+Events enabled
+mark,stop,4958.840638,rss_kb,43824,hwm_kb,43824
+Events disabled
+mark,start,4958.857917,rss_kb,43824,hwm_kb,43824
+Events enabled
+mark,stop,4958.961282,rss_kb,43824,hwm_kb,43824
+Events disabled
+mark,start,4958.977289,rss_kb,43824,hwm_kb,43824
+Events enabled
+mark,stop,4959.078661,rss_kb,43824,hwm_kb,43824
+Events disabled
+mark,start,4959.095307,rss_kb,43824,hwm_kb,43824
+Events enabled
+mark,stop,4959.198657,rss_kb,43824,hwm_kb,43824
+Events disabled
+mark,start,4959.214593,rss_kb,43824,hwm_kb,43824
+Events enabled
+mark,stop,4959.317201,rss_kb,43824,hwm_kb,43824
+Events disabled
+mark,start,4959.334585,rss_kb,43824,hwm_kb,43824
+Events enabled
+mark,stop,4959.436426,rss_kb,43828,hwm_kb,43828
+Events disabled
+mark,start,4959.453266,rss_kb,43828,hwm_kb,43828
+Events enabled
+mark,stop,4959.558540,rss_kb,42824,hwm_kb,43444
+Events disabled
+mark,start,4959.575594,rss_kb,42824,hwm_kb,43444
+Events enabled
+mark,stop,4959.678459,rss_kb,43180,hwm_kb,43444
+Events disabled
+mark,start,4959.695446,rss_kb,43180,hwm_kb,43444
+Events enabled
+mark,stop,4959.798163,rss_kb,43180,hwm_kb,43444
+Events disabled
+[ perf record: Woken up 23 times to write data ]
+[ perf record: Captured and wrote 0.599 MB /home/ubuntu/results/sf1/read_vertices/perf.data (2574 samples) ]

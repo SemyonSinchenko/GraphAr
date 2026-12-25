@@ -1,0 +1,184 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 3K of event 'cpu/cycles/P'
+# Event count (approx.): 4319361199
+#
+# Children      Self  Command  Shared Object         Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           
+# ........  ........  .......  ....................  .................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    97.36%     0.00%  bench    bench                 [.] _M_invoke<0> (inlined)
+    97.36%     0.00%  bench    bench                 [.] __invoke<run(const std::string&)::<lambda()> > (inlined)
+    97.36%     0.00%  bench    bench                 [.] __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+    97.36%     0.00%  bench    bench                 [.] measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+    97.36%     0.00%  bench    bench                 [.] operator() (inlined)
+    97.36%     0.00%  bench    bench                 [.] std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#7}> > >::_M_run()
+    97.36%     0.00%  bench    libc.so.6             [.] clone3
+    97.36%     0.00%  bench    libc.so.6             [.] start_thread
+    97.36%     0.00%  bench    libstdc++.so.6.0.33   [.] 0x0000762ce96ecdb4
+    95.80%     0.00%  bench    bench                 [.] std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+    95.80%     0.00%  bench    bench                 [.] std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+    95.69%     0.13%  bench    bench                 [.] std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+    95.69%     0.00%  bench    bench                 [.] Bench::Count() const (inlined)
+    95.69%     0.00%  bench    bench                 [.] __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+    95.69%     0.00%  bench    bench                 [.] __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+    95.69%     0.00%  bench    bench                 [.] operator() (inlined)
+    95.66%     0.00%  bench    bench                 [.] Bench::CountOnce() const (inlined)
+    95.64%     0.00%  bench    bench                 [.] cpp::bitwizeshift::result<long, graphar::Status>::status() const & (inlined)
+    95.64%     0.00%  bench    bench                 [.] get<long int> (inlined)
+    89.16%     0.29%  bench    libgraphar.so         [.] graphar::util::GetEdgeNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::EdgeInfo> const&, graphar::AdjListType, long)
+    77.01%     0.33%  bench    libgraphar.so         [.] cpp::bitwizeshift::result<long, graphar::Status> graphar::FileSystem::ReadFileToValue<long>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const
+    53.54%     0.32%  bench    libarrow.so.2200.0.0  [.] arrow::Result<std::shared_ptr<arrow::io::InputStream> > arrow::fs::(anonymous namespace)::OpenInputStreamGeneric<arrow::io::InputStream>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::fs::LocalFileSystemOptions const&, arrow::io::IOContext const&)
+    52.95%     0.33%  bench    [kernel.kallsyms]     [.] entry_SYSCALL_64_after_hwframe
+    52.73%     0.48%  bench    libarrow.so.2200.0.0  [.] arrow::io::ReadableFile::Open(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::MemoryPool*)
+    52.44%     1.29%  bench    [kernel.kallsyms]     [.] do_syscall_64
+    52.43%     0.11%  bench    libarrow.so.2200.0.0  [.] arrow::fs::LocalFileSystem::OpenInputStream(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)
+    51.76%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Result<std::shared_ptr<arrow::io::ReadableFile>, void>(arrow::Result<std::shared_ptr<arrow::io::ReadableFile> >&&) (inlined)
+    50.49%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Status::Status(arrow::Status&&) (inlined)
+    50.08%     0.32%  bench    libarrow.so.2200.0.0  [.] arrow::io::OSFile::OpenReadable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) [clone .isra.0]
+    47.85%     0.43%  bench    [kernel.kallsyms]     [.] x64_sys_call
+    29.92%     2.13%  bench    libarrow.so.2200.0.0  [.] arrow::internal::FileOpenReadable(arrow::internal::PlatformFilename const&)
+    26.55%     0.86%  bench    libc.so.6             [.] __GI___libc_open
+    22.85%     0.05%  bench    [kernel.kallsyms]     [.] __x64_sys_openat
+    22.37%     0.11%  bench    [kernel.kallsyms]     [.] do_sys_openat2
+    18.06%     0.27%  bench    [kernel.kallsyms]     [.] do_file_open
+    17.79%     0.24%  bench    [kernel.kallsyms]     [.] path_openat
+    17.34%     1.15%  bench    libc.so.6             [.] __fstat64
+    11.76%     0.59%  bench    bench                 [.] std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release_last_use_cold()
+    11.74%     0.00%  bench    bench                 [.] std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release_last_use() (inlined)
+    11.71%     0.00%  bench    bench                 [.] __gnu_cxx::__exchange_and_add_dispatch(int*, int) (inlined)
+    11.58%     0.00%  bench    libgraphar.so         [.] arrow::Result<std::shared_ptr<arrow::io::InputStream> >::Destroy() (inlined)
+    11.58%     0.00%  bench    libgraphar.so         [.] arrow::Result<std::shared_ptr<arrow::io::InputStream> >::~Result() (inlined)
+    11.58%     0.00%  bench    libgraphar.so         [.] arrow::Status::ok() const (inlined)
+    11.49%     0.16%  bench    libarrow.so.2200.0.0  [.] arrow::io::internal::RandomAccessFileConcurrencyWrapper<arrow::io::ReadableFile>::Read(long, void*)
+    11.36%     0.03%  bench    [kernel.kallsyms]     [.] __x64_sys_newfstat
+    11.33%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::io::internal::ExclusiveLockGuard<arrow::io::internal::SharedExclusiveChecker>::~ExclusiveLockGuard() (inlined)
+    11.28%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::io::OSFile::Read(long, void*)
+    11.27%     0.08%  bench    libarrow.so.2200.0.0  [.] arrow::internal::FileRead(int, unsigned char*, long)
+    11.15%     0.46%  bench    [kernel.kallsyms]     [.] __do_sys_newfstat
+    10.85%     0.05%  bench    libarrow.so.2200.0.0  [.] std::_Sp_counted_ptr<arrow::io::ReadableFile*, (__gnu_cxx::_Lock_policy)2>::_M_dispose()
+    10.85%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::io::ReadableFile::~ReadableFile() (inlined)
+    10.84%     0.73%  bench    libc.so.6             [.] read
+    10.81%     0.00%  bench    libc.so.6             [.] __GI___libc_read (inlined)
+    10.61%     0.07%  bench    libarrow.so.2200.0.0  [.] arrow::io::ReadableFile::~ReadableFile()
+    10.02%     0.00%  bench    libarrow.so.2200.0.0  [.] std::unique_ptr<arrow::io::ReadableFile::ReadableFileImpl, std::default_delete<arrow::io::ReadableFile::ReadableFileImpl> >::~unique_ptr() (inlined)
+     9.70%     0.03%  bench    libarrow.so.2200.0.0  [.] arrow::io::internal::CloseFromDestructor(arrow::io::FileInterface*)
+     9.69%     0.08%  bench    libarrow.so.2200.0.0  [.] virtual thunk to arrow::io::internal::RandomAccessFileConcurrencyWrapper<arrow::io::ReadableFile>::Close()
+     9.59%     0.37%  bench    libarrow.so.2200.0.0  [.] arrow::internal::FileDescriptor::Close()
+     9.29%     0.78%  bench    libc.so.6             [.] __close
+     9.18%     0.05%  bench    libarrow.so.2200.0.0  [.] arrow::internal::FileClose(int)
+     7.59%     0.03%  bench    [kernel.kallsyms]     [.] __x64_sys_read
+     7.51%     0.11%  bench    [kernel.kallsyms]     [k] ksys_read
+     6.92%     0.40%  bench    [kernel.kallsyms]     [.] vfs_fstat
+     6.33%     0.38%  bench    libgraphar.so         [.] graphar::EdgeInfo::GetEdgesNumFilePath[abi:cxx11](long, graphar::AdjListType) const
+     6.29%     0.83%  bench    [kernel.kallsyms]     [.] link_path_walk
+     6.13%     0.05%  bench    libgraphar.so         [.] graphar::util::GetVertexNum(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::shared_ptr<graphar::VertexInfo> const&)
+     5.78%     0.11%  bench    [kernel.kallsyms]     [.] do_open
+     5.75%     5.75%  bench    [kernel.kallsyms]     [k] entry_SYSCALL_64
+     5.66%     0.94%  bench    libstdc++.so.6.0.33   [.] operator new(unsigned long)
+     5.44%     0.08%  bench    [kernel.kallsyms]     [.] __x64_sys_close
+     5.20%     0.51%  bench    [kernel.kallsyms]     [.] vfs_read
+     4.92%     0.37%  bench    libgraphar.so         [.] graphar::FileSystemFromUriOrPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+     4.88%     4.88%  bench    libc.so.6             [.] malloc
+     4.61%     2.17%  bench    libc.so.6             [.] cfree@GLIBC_2.2.5
+     4.20%     0.24%  bench    [kernel.kallsyms]     [.] fput_close_sync
+     4.04%     3.99%  bench    libc.so.6             [.] __GI___pthread_disable_asynccancel
+     3.78%     0.94%  bench    [kernel.kallsyms]     [k] __fput
+     3.68%     0.50%  bench    [kernel.kallsyms]     [.] lookup_fast
+     3.57%     0.22%  bench    [kernel.kallsyms]     [.] ext4_file_read_iter
+     3.48%     0.03%  bench    libarrow.so.2200.0.0  [.] arrow::fs::FileSystemFromUriOrPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+     3.39%     3.39%  bench    [kernel.kallsyms]     [k] __d_lookup_rcu
+     3.38%     0.03%  bench    [kernel.kallsyms]     [.] generic_file_read_iter
+     3.30%     0.85%  bench    [kernel.kallsyms]     [.] filemap_read
+     3.29%     3.16%  bench    [kernel.kallsyms]     [k] arch_exit_to_user_mode_prepare.isra.0
+     3.19%     0.08%  bench    [kernel.kallsyms]     [.] vfs_open
+     2.98%     1.28%  bench    [kernel.kallsyms]     [.] vfs_getattr_nosec
+     2.94%     0.83%  bench    [kernel.kallsyms]     [.] cp_new_stat
+     2.87%     0.00%  bench    [kernel.kallsyms]     [.] getname_flags
+     2.85%     0.11%  bench    [kernel.kallsyms]     [.] do_getname
+     2.80%     2.80%  bench    libc.so.6             [.] _int_free
+     2.74%     0.11%  bench    [kernel.kallsyms]     [.] alloc_empty_file
+     2.55%     0.75%  bench    [kernel.kallsyms]     [.] do_dentry_open
+     2.54%     0.21%  bench    libarrow.so.2200.0.0  [.] arrow::fs::FileSystemFromUriOrPath(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, arrow::io::IOContext const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >*)
+     2.29%     0.00%  bench    libgraphar.so         [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > std::operator+<char, std::char_traits<char>, std::allocator<char> >(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >&&, char const*) (inlined)
+     2.27%     1.09%  bench    bench                 [.] std::_Sp_counted_base<(__gnu_cxx::_Lock_policy)2>::_M_release()
+     2.05%     0.00%  bench    libarrow.so.2200.0.0  [.] std::__shared_ptr<arrow::io::ReadableFile, (__gnu_cxx::_Lock_policy)2>::__shared_ptr<arrow::io::ReadableFile, void>(arrow::io::ReadableFile*) (inlined)
+     2.05%     0.00%  bench    libarrow.so.2200.0.0  [.] std::shared_ptr<arrow::io::ReadableFile>::shared_ptr<arrow::io::ReadableFile, void>(arrow::io::ReadableFile*) (inlined)
+     1.99%     1.21%  bench    [kernel.kallsyms]     [k] kmem_cache_alloc_noprof
+     1.99%     0.13%  bench    libgraphar.so         [.] graphar::(anonymous namespace)::BuildPath(std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&)
+     1.95%     0.16%  bench    [kernel.kallsyms]     [.] security_inode_getattr
+     1.91%     0.16%  bench    bench                 [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_append(char const*, unsigned long)
+     1.88%     0.00%  bench    libc.so.6             [.] tcache_get (inlined)
+     1.88%     0.00%  bench    libc.so.6             [.] tcache_get_n (inlined)
+     1.87%     1.87%  bench    [kernel.kallsyms]     [k] __fget_files
+     1.75%     0.00%  bench    bench                 [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_data() const (inlined)
+     1.75%     0.00%  bench    bench                 [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_set_length(unsigned long) (inlined)
+     1.74%     0.67%  bench    [kernel.kallsyms]     [.] strncpy_from_user
+     1.71%     0.32%  bench    [kernel.kallsyms]     [.] apparmor_inode_getattr
+     1.70%     0.00%  bench    libarrow.so.2200.0.0  [.] std::__shared_count<(__gnu_cxx::_Lock_policy)2>::__shared_count<arrow::io::ReadableFile*>(arrow::io::ReadableFile*) (inlined)
+     1.70%     0.00%  bench    libarrow.so.2200.0.0  [.] std::__shared_count<(__gnu_cxx::_Lock_policy)2>::__shared_count<arrow::io::ReadableFile*>(arrow::io::ReadableFile*, std::integral_constant<bool, false>) (inlined)
+     1.66%     1.66%  bench    [kernel.kallsyms]     [k] hash_name
+     1.59%     0.26%  bench    [kernel.kallsyms]     [.] ext4_file_getattr
+     1.51%     0.40%  bench    bench                 [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_mutate(unsigned long, unsigned long, char const*, unsigned long)
+     1.47%     0.56%  bench    libgraphar.so         [.] void std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::_M_construct<char*>(char*, char*, std::forward_iterator_tag) [clone .isra.0]
+     1.45%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::io::OSFile::SetFileName(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) (inlined)
+     1.42%     0.37%  bench    [kernel.kallsyms]     [.] init_file
+     1.42%     0.86%  bench    [kernel.kallsyms]     [.] common_perm_cond
+     1.41%     0.40%  bench    [kernel.kallsyms]     [.] ext4_getattr
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::disable_move_assignment<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~disable_move_assignment() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_construct_base<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~result_construct_base() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_trivial_copy_assign_base_impl<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~result_trivial_copy_assign_base_impl() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_trivial_copy_ctor_base_impl<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~result_trivial_copy_ctor_base_impl() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_trivial_move_assign_base_impl<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~result_trivial_move_assign_base_impl() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_trivial_move_ctor_base_impl<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~result_trivial_move_ctor_base_impl() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_union<std::shared_ptr<graphar::FileSystem>, graphar::Status, false>::destroy() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::detail::result_union<std::shared_ptr<graphar::FileSystem>, graphar::Status, false>::~result_union() (inlined)
+     1.39%     0.00%  bench    libgraphar.so         [.] cpp::bitwizeshift::result<std::shared_ptr<graphar::FileSystem>, graphar::Status>::~result() (inlined)
+     1.38%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::io::ReadableFile::~ReadableFile()
+     1.38%     0.00%  bench    [unknown]             [.] 0x0000762ca63adc00
+     1.38%     0.00%  bench    [unknown]             [.] 0x0000762cea9417f0
+     1.38%     0.00%  bench    [unknown]             [k] 0x5441306f8d4c5541
+     1.37%     0.27%  bench    [kernel.kallsyms]     [.] fdget_raw
+     1.35%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Status::~Status() (inlined)
+     1.34%     0.00%  bench    bench                 [.] window (inlined)
+     1.34%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Status arrow::Result<arrow::internal::PlatformFilename>::Value<arrow::internal::PlatformFilename, void>(arrow::internal::PlatformFilename*) && (inlined)
+     1.31%     0.88%  bench    [kernel.kallsyms]     [k] kmem_cache_free
+     1.30%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Result<arrow::internal::FileDescriptor>::~Result() (inlined)
+     1.30%     0.00%  bench    [unknown]             [.] 0x0000762ca63adf20
+     1.28%     0.00%  bench    libgraphar.so         [.] std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >::~basic_string() (inlined)
+     1.28%     0.24%  bench    libarrow.so.2200.0.0  [.] arrow::io::ReadableFile::ReadableFile(arrow::MemoryPool*)
+     1.26%     0.00%  bench    [unknown]             [k] 0xce8bd935c106a800
+     1.26%     0.00%  bench    [unknown]             [k] 0x00000003ea63c17c
+     1.26%     0.00%  bench    [unknown]             [k] 0x6572656665722f31
+     1.25%     0.03%  bench    [kernel.kallsyms]     [.] dput
+     1.22%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Result<arrow::internal::FileDescriptor>::Result(arrow::internal::FileDescriptor&&) (inlined)
+     1.22%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::internal::FileDescriptor::FileDescriptor(arrow::internal::FileDescriptor&&) (inlined)
+     1.22%     0.00%  bench    libarrow.so.2200.0.0  [.] std::__atomic_base<int>::__atomic_base(int) (inlined)
+     1.22%     0.00%  bench    libarrow.so.2200.0.0  [.] std::atomic<int>::atomic(int) (inlined)
+     1.22%     0.00%  bench    libarrow.so.2200.0.0  [.] void arrow::Result<arrow::internal::FileDescriptor>::ConstructValue<arrow::internal::FileDescriptor>(arrow::internal::FileDescriptor&&) (inlined)
+     1.22%     0.00%  bench    libarrow.so.2200.0.0  [.] void arrow::internal::AlignedStorage<arrow::internal::FileDescriptor>::construct<arrow::internal::FileDescriptor>(arrow::internal::FileDescriptor&&) (inlined)
+     1.18%     1.18%  bench    [kernel.kallsyms]     [k] __fsnotify_parent
+     1.17%     0.25%  bench    [kernel.kallsyms]     [.] filemap_get_pages
+     1.12%     0.05%  bench    libgraphar.so         [.] std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::vector(std::initializer_list<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > const&) [clone .constprop.0]
+     1.12%     0.00%  bench    libgraphar.so         [.] void std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::_M_range_initialize<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const*>(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const*, std::forward_iterator_tag) (inlined)
+     1.10%     1.10%  bench    [kernel.kallsyms]     [k] fput
+     1.10%     1.10%  bench    [kernel.kallsyms]     [k] syscall_return_via_sysret
+     1.09%     0.00%  bench    libgraphar.so         [.] std::__shared_count<(__gnu_cxx::_Lock_policy)2>::__shared_count<graphar::FileSystem, std::allocator<void>, std::shared_ptr<arrow::fs::FileSystem>&>(graphar::FileSystem*&, std::_Sp_alloc_shared_tag<std::allocator<void> >, std::shared_ptr<arrow::fs::FileSystem>&) (inlined)
+     1.09%     0.00%  bench    libgraphar.so         [.] std::__shared_ptr<graphar::FileSystem, (__gnu_cxx::_Lock_policy)2>::__shared_ptr<std::allocator<void>, std::shared_ptr<arrow::fs::FileSystem>&>(std::_Sp_alloc_shared_tag<std::allocator<void> >, std::shared_ptr<arrow::fs::FileSystem>&) (inlined)
+     1.09%     0.00%  bench    libgraphar.so         [.] std::shared_ptr<graphar::FileSystem>::shared_ptr<std::allocator<void>, std::shared_ptr<arrow::fs::FileSystem>&>(std::_Sp_alloc_shared_tag<std::allocator<void> >, std::shared_ptr<arrow::fs::FileSystem>&) (inlined)
+     1.09%     0.00%  bench    libgraphar.so         [.] std::shared_ptr<std::enable_if<!std::is_array<graphar::FileSystem>::value, graphar::FileSystem>::type> std::make_shared<graphar::FileSystem, std::shared_ptr<arrow::fs::FileSystem>&>(std::shared_ptr<arrow::fs::FileSystem>&) (inlined)
+     1.09%     0.10%  bench    [kernel.kallsyms]     [k] security_file_post_open
+     1.07%     0.05%  bench    [kernel.kallsyms]     [.] __check_object_size
+     1.07%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Status::ok() const (inlined)
+     1.05%     0.00%  bench    libarrow.so.2200.0.0  [.] arrow::Result<arrow::internal::PlatformFilename>::ok() const (inlined)
+     1.04%     0.21%  bench    [kernel.kallsyms]     [.] ima_file_check
+     1.04%     0.00%  bench    libgraphar.so         [.] std::__allocated_ptr<std::allocator<std::_Sp_counted_ptr_inplace<graphar::FileSystem, std::allocator<void>, (__gnu_cxx::_Lock_policy)2> > > std::__allocate_guarded<std::allocator<std::_Sp_counted_ptr_inplace<graphar::FileSystem, std::allocator<void>, (__gnu_cxx::_Lock_policy)2> > >(std::allocator<std::_Sp_counted_ptr_inplace<graphar::FileSystem, std::allocator<void>, (__gnu_cxx::_Lock_policy)2> >&) (inlined)
+     1.04%     0.00%  bench    libgraphar.so         [.] std::__new_allocator<std::_Sp_counted_ptr_inplace<graphar::FileSystem, std::allocator<void>, (__gnu_cxx::_Lock_policy)2> >::allocate(unsigned long, void const*) (inlined)
+     1.04%     0.00%  bench    libgraphar.so         [.] std::allocator_traits<std::allocator<std::_Sp_counted_ptr_inplace<graphar::FileSystem, std::allocator<void>, (__gnu_cxx::_Lock_policy)2> > >::allocate(std::allocator<std::_Sp_counted_ptr_inplace<graphar::FileSystem, std::allocator<void>, (__gnu_cxx::_Lock_policy)2> >&, unsigned long) (inlined)
+     1.03%     1.03%  bench    [kernel.kallsyms]     [k] lockref_put_return
+     1.02%     1.02%  bench    [kernel.kallsyms]     [k] rep_movs_alternative
+#
+# (Cannot load tips.txt file, please install perf!)
+#

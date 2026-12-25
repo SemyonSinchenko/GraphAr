@@ -1,0 +1,19 @@
+heaptrack output will be written to "/home/ubuntu/results/sf1/write_edges/heaptrack.system.zst"
+starting application, this might take some time...
+startup,1798220518605
+mark,start,2207.915175,rss_kb,380860,hwm_kb,564428
+mark,stop,2211.895591,rss_kb,629944,hwm_kb,629944
+arrow_pool,system,bytes_allocated,2723027916,allocations,7487,max_memory,50148736
+mark,start,2212.344642,rss_kb,629944,hwm_kb,629944
+mark,stop,2216.250167,rss_kb,629944,hwm_kb,629944
+arrow_pool,system,bytes_allocated,2723027916,allocations,7487,max_memory,50148736
+run,0,3980302,10000000,1
+run,0,3905427,10000000,1
+peak_kb,629812
+heaptrack stats:
+	allocations:          	3418904
+	leaked allocations:   	1141
+	temporary allocations:	2926055
+Heaptrack finished! Now run the following to investigate the data:
+
+  heaptrack --analyze "/home/ubuntu/results/sf1/write_edges/heaptrack.system.zst"

@@ -1,0 +1,7 @@
+Events disabled
+mark,start,4170.512354,rss_kb,44376,hwm_kb,44376
+Events enabled
+mark,stop,4171.182177,rss_kb,44212,hwm_kb,44212
+Events disabled
+[ perf record: Woken up 4 times to write data ]
+[ perf record: Captured and wrote 0.450 MB /home/ubuntu/results/sf10/neighbors_api/perf.data (1912 samples) ]

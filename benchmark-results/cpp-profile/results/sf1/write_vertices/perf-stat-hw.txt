@@ -1,0 +1,21 @@
+# started on Fri Dec 25 17:36:43 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench write_vertices':
+
+       12276600435      cycles                                                                
+       36991336874      instructions                                                          
+        5526643268      branches                                                              
+          30465380      branch-misses                                                         
+                 0      cache-references                                                      
+                 0      cache-misses                                                          
+         106960917      L1-dcache-load-misses                                                 
+   <not supported>      LLC-load-misses                                                       
+            701339      dTLB-load-misses                                                      
+
+       4.628358943 seconds time elapsed
+
+       3.246114000 seconds user
+       0.142309000 seconds sys
+
+

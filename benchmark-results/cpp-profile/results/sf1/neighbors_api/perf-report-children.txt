@@ -1,0 +1,201 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 18K of event 'cpu/cycles/P'
+# Event count (approx.): 20894109369
+#
+# Children      Self  Command  Shared Object                 Symbol                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         
+# ........  ........  .......  ............................  ..................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................................
+#
+    84.58%     0.00%  bench    libc.so.6                     [.] clone3
+    84.58%     0.00%  bench    libc.so.6                     [.] start_thread
+    84.58%     0.00%  bench    libstdc++.so.6.0.33           [.] 0x00007c35c92ecdb4
+    78.66%     0.02%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups(std::shared_ptr<parquet::arrow::(anonymous namespace)::FileReaderImpl>, std::vector<int, std::allocator<int> > const&, std::vector<int, std::allocator<int> > const&, arrow::internal::Executor*)
+    78.60%     0.00%  bench    bench                         [.] _M_invoke<0> (inlined)
+    78.60%     0.00%  bench    bench                         [.] __invoke<run(const std::string&)::<lambda()> > (inlined)
+    78.60%     0.00%  bench    bench                         [.] __invoke_impl<void, run(const std::string&)::<lambda()> > (inlined)
+    78.60%     0.00%  bench    bench                         [.] measure(long, int, long, std::function<std::function<bool ()> ()> const&)
+    78.60%     0.00%  bench    bench                         [.] operator() (inlined)
+    78.60%     0.00%  bench    bench                         [.] std::thread::_State_impl<std::thread::_Invoker<std::tuple<run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#8}> > >::_M_run()
+    78.57%     0.01%  bench    libgraphar.so                 [.] graphar::util::GetVertexNeighbors(std::shared_ptr<graphar::EdgeInfo> const&, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, graphar::AdjListType, std::vector<long, std::allocator<long> > const&)
+    78.57%     0.00%  bench    bench                         [.] Bench::NeighborsApi() (inlined)
+    78.57%     0.00%  bench    bench                         [.] __invoke_impl<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+    78.57%     0.00%  bench    bench                         [.] __invoke_r<std::function<bool()>, run(const std::string&)::<lambda()>&> (inlined)
+    78.57%     0.00%  bench    bench                         [.] cpp::bitwizeshift::result<std::vector<std::vector<long, std::allocator<long> >, std::allocator<std::vector<long, std::allocator<long> > > >, graphar::Status>::status() const & (inlined)
+    78.57%     0.00%  bench    bench                         [.] get<std::vector<std::vector<long int> > > (inlined)
+    78.57%     0.00%  bench    bench                         [.] operator() (inlined)
+    78.57%     0.00%  bench    bench                         [.] std::_Function_handler<std::function<bool ()> (), run(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&)::{lambda()#5}>::_M_invoke(std::_Any_data const&)
+    78.57%     0.00%  bench    bench                         [.] std::function<bool ()>& std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::emplace_back<std::function<bool ()> >(std::function<bool ()>&&) (inlined)
+    78.57%     0.00%  bench    bench                         [.] std::vector<std::function<bool ()>, std::allocator<std::function<bool ()> > >::push_back(std::function<bool ()>&&) (inlined)
+    78.56%     0.00%  bench    libgraphar.so                 [.] ReadChunkNeighbors (inlined)
+    78.44%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Status::Status(arrow::Status&&) (inlined)
+    77.89%     0.00%  bench    libparquet.so.2200.0.0        [.] OptionalParallelForAsync<parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups(std::shared_ptr<parquet::arrow::(anonymous namespace)::FileReaderImpl>, const std::vector<int>&, const std::vector<int>&, arrow::internal::Executor*)::<lambda(size_t, std::shared_ptr<parquet::arrow::ColumnReaderImpl>)>&, std::shared_ptr<parquet::arrow::ColumnReaderImpl> > (inlined)
+    77.87%     0.00%  bench    libparquet.so.2200.0.0        [.] operator() (inlined)
+    77.87%     0.01%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadColumn(int, std::vector<int, std::allocator<int> > const&, parquet::arrow::ColumnReader*, std::shared_ptr<arrow::ChunkedArray>*)
+    77.82%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Status::Status(arrow::Status&&) (inlined)
+    77.82%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::ColumnReaderImpl::NextBatch(long, std::shared_ptr<arrow::ChunkedArray>*)
+    77.79%     0.01%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::(anonymous namespace)::LeafReader::LoadBatch(long)
+    77.72%     0.02%  bench    libgraphar.so                 [.] graphar::util::(anonymous namespace)::ReadNeighborRun(graphar::util::(anonymous namespace)::NeighborReadContext const&, long, std::vector<graphar::util::(anonymous namespace)::NeighborRequest, std::allocator<graphar::util::(anonymous namespace)::NeighborRequest> > const&, std::vector<std::vector<long, std::allocator<long> >, std::allocator<std::vector<long, std::allocator<long> > > >*)
+    77.61%     0.00%  bench    libgraphar.so                 [.] ReadNeighborArray (inlined)
+    77.57%     0.00%  bench    libgraphar.so                 [.] std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > >::~vector() (inlined)
+    77.56%     0.01%  bench    libgraphar.so                 [.] graphar::FileSystem::ReadFileToTable(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&, graphar::FileType, std::vector<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::allocator<std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > > const&) const
+    77.35%     0.02%  bench    libparquet.so.2200.0.0        [.] parquet::internal::(anonymous namespace)::TypedRecordReader<parquet::PhysicalType<(parquet::Type::type)2> >::ReadRecords(long)
+    76.70%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadTable(std::vector<int, std::allocator<int> > const&, std::shared_ptr<arrow::Table>*)
+    76.70%     0.00%  bench    libparquet.so.2200.0.0        [.] std::_Vector_base<int, std::allocator<int> >::~_Vector_base() (inlined)
+    76.70%     0.00%  bench    libparquet.so.2200.0.0        [.] std::vector<int, std::allocator<int> >::~vector() (inlined)
+    76.69%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadRowGroups(std::vector<int, std::allocator<int> > const&, std::vector<int, std::allocator<int> > const&, std::shared_ptr<arrow::Table>*)
+    76.59%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Future<std::shared_ptr<arrow::Table> >::MoveResult() (inlined)
+    76.59%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Future<std::shared_ptr<arrow::Table> >::Wait() const (inlined)
+    76.59%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr<arrow::FutureImpl, (__gnu_cxx::_Lock_policy)2>::get() const (inlined)
+    76.59%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr_access<arrow::FutureImpl, (__gnu_cxx::_Lock_policy)2, false, false>::_M_get() const (inlined)
+    76.59%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr_access<arrow::FutureImpl, (__gnu_cxx::_Lock_policy)2, false, false>::operator->() const (inlined)
+    66.24%     0.00%  bench    libparquet.so.2200.0.0        [.] HasNextInternal (inlined)
+    66.23%     0.02%  bench    libparquet.so.2200.0.0        [.] parquet::(anonymous namespace)::ColumnReaderImplBase<parquet::PhysicalType<(parquet::Type::type)2> >::ReadNewPage()
+    65.35%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr<parquet::Page, (__gnu_cxx::_Lock_policy)2>::__shared_ptr(std::__shared_ptr<parquet::Page, (__gnu_cxx::_Lock_policy)2>&&) (inlined)
+    65.35%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr<parquet::Page, (__gnu_cxx::_Lock_policy)2>::operator=(std::__shared_ptr<parquet::Page, (__gnu_cxx::_Lock_policy)2>&&) (inlined)
+    65.35%     0.00%  bench    libparquet.so.2200.0.0        [.] std::shared_ptr<parquet::Page>::operator=(std::shared_ptr<parquet::Page>&&) (inlined)
+    65.30%     0.02%  bench    libparquet.so.2200.0.0        [.] parquet::(anonymous namespace)::SerializedPageReader::NextPage()
+    65.03%     0.01%  bench    libparquet.so.2200.0.0        [.] parquet::(anonymous namespace)::SerializedPageReader::DecompressIfNeeded(std::shared_ptr<arrow::Buffer>, int, int, int)
+    64.99%     0.01%  bench    libarrow.so.2200.0.0          [.] arrow::util::internal::(anonymous namespace)::ZSTDCodec::Decompress(long, unsigned char const*, long, unsigned char*)
+    64.98%     0.01%  bench    libzstd.so.1.5.5              [.] ZSTD_decompress
+    64.98%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Status::Status(arrow::Status const&) (inlined)
+    64.87%     0.00%  bench    libzstd.so.1.5.5              [.] ZSTD_decompress_usingDDict
+    64.63%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89b3aa9
+    44.85%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+    44.85%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr<arrow::Buffer, (__gnu_cxx::_Lock_policy)2>::~__shared_ptr() (inlined)
+    44.85%     0.00%  bench    libparquet.so.2200.0.0        [.] std::shared_ptr<arrow::Buffer>::~shared_ptr() (inlined)
+    20.19%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr<arrow::Buffer, (__gnu_cxx::_Lock_policy)2>::__shared_ptr(std::__shared_ptr<arrow::Buffer, (__gnu_cxx::_Lock_policy)2>&&) (inlined)
+    20.19%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_ptr<arrow::Buffer, (__gnu_cxx::_Lock_policy)2>::operator=(std::__shared_ptr<arrow::Buffer, (__gnu_cxx::_Lock_policy)2>&&) (inlined)
+    20.19%     0.00%  bench    libparquet.so.2200.0.0        [.] std::shared_ptr<arrow::Buffer>::operator=(std::shared_ptr<arrow::Buffer>&&) (inlined)
+    10.26%     0.02%  bench    libparquet.so.2200.0.0        [.] parquet::internal::(anonymous namespace)::TypedRecordReader<parquet::PhysicalType<(parquet::Type::type)2> >::ReadRecordData(long)
+    10.22%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::internal::(anonymous namespace)::TypedRecordReader<parquet::PhysicalType<(parquet::Type::type)2> >::ReadSpacedForOptionalOrRepeated(long, long*, long*)
+     5.96%     0.00%  bench    libarrow.so.2200.0.0          [.] WorkerLoop (inlined)
+     5.96%     0.00%  bench    libarrow.so.2200.0.0          [.] _M_invoke<0> (inlined)
+     5.96%     0.00%  bench    libarrow.so.2200.0.0          [.] __invoke<arrow::internal::ThreadPool::LaunchWorkersUnlocked(int)::<lambda()> > (inlined)
+     5.96%     0.00%  bench    libarrow.so.2200.0.0          [.] __invoke_impl<void, arrow::internal::ThreadPool::LaunchWorkersUnlocked(int)::<lambda()> > (inlined)
+     5.96%     0.00%  bench    libarrow.so.2200.0.0          [.] operator() (inlined)
+     5.96%     0.00%  bench    libarrow.so.2200.0.0          [.] std::thread::_State_impl<std::thread::_Invoker<std::tuple<arrow::internal::ThreadPool::LaunchWorkersUnlocked(int)::{lambda()#1}> > >::_M_run()
+     5.68%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::internal::FnOnce<void ()>::operator()() && (inlined)
+     5.68%     0.00%  bench    libarrow.so.2200.0.0          [.] std::default_delete<arrow::internal::FnOnce<void ()>::Impl>::operator()(arrow::internal::FnOnce<void ()>::Impl*) const (inlined)
+     5.68%     0.00%  bench    libarrow.so.2200.0.0          [.] std::unique_ptr<arrow::internal::FnOnce<void ()>::Impl, std::default_delete<arrow::internal::FnOnce<void ()>::Impl> >::~unique_ptr() (inlined)
+     5.27%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd5a7
+     5.25%     5.25%  bench    libzstd.so.1.5.5              [.] 0x00000000000775a7
+     5.10%     0.05%  bench    libparquet.so.2200.0.0        [.] parquet::internal::DefLevelsToBitmap(short const*, long, parquet::internal::LevelInfo, parquet::internal::ValidityBitmapInputOutput*)
+     5.09%     0.00%  bench    libparquet.so.2200.0.0        [.] void parquet::internal::standard::DefLevelsToBitmapSimd<false>(short const*, long, parquet::internal::LevelInfo, parquet::internal::ValidityBitmapInputOutput*) (inlined)
+     5.05%     0.00%  bench    libparquet.so.2200.0.0        [.] ReadValuesSpaced (inlined)
+     4.91%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd428
+     4.85%     4.85%  bench    libzstd.so.1.5.5              [.] 0x0000000000077428
+     4.11%     4.10%  bench    libparquet.so.2200.0.0        [.] parquet::internal::GreaterThanBitmapAvx2(short const*, long, short)
+     4.11%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::internal::avx2::GreaterThanBitmapImpl(short const*, long, short) (inlined)
+     4.11%     0.00%  bench    libparquet.so.2200.0.0        [.] unsigned long parquet::internal::avx2::LevelsToBitmap<parquet::internal::avx2::GreaterThanBitmapImpl(short const*, long, short)::{lambda(short)#1}>(short const*, long, parquet::internal::avx2::GreaterThanBitmapImpl(short const*, long, short)::{lambda(short)#1}) (inlined)
+     3.90%     0.03%  bench    [kernel.kallsyms]             [.] do_syscall_64
+     3.90%     0.01%  bench    [kernel.kallsyms]             [.] entry_SYSCALL_64_after_hwframe
+     3.84%     0.02%  bench    [kernel.kallsyms]             [.] x64_sys_call
+     3.71%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd5aa
+     3.68%     3.68%  bench    libzstd.so.1.5.5              [.] 0x00000000000775aa
+     3.41%     0.02%  bench    libarrow.so.2200.0.0          [.] arrow::internal::FnOnce<void ()>::FnImpl<std::_Bind<arrow::detail::ContinueFuture (arrow::Future<std::shared_ptr<arrow::Buffer> >, arrow::io::RandomAccessFile::ReadAsync(arrow::io::IOContext const&, long, long)::{lambda()#1})> >::invoke()
+     3.41%     0.00%  bench    libarrow.so.2200.0.0          [.] __call<void, 0, 1> (inlined)
+     3.41%     0.00%  bench    libarrow.so.2200.0.0          [.] __invoke<arrow::detail::ContinueFuture&, arrow::Future<std::shared_ptr<arrow::Buffer> >&, arrow::io::RandomAccessFile::ReadAsync(const arrow::io::IOContext&, int64_t, int64_t)::<lambda()>&> (inlined)
+     3.41%     0.00%  bench    libarrow.so.2200.0.0          [.] __invoke_impl<void, arrow::detail::ContinueFuture&, arrow::Future<std::shared_ptr<arrow::Buffer> >&, arrow::io::RandomAccessFile::ReadAsync(const arrow::io::IOContext&, int64_t, int64_t)::<lambda()>&> (inlined)
+     3.41%     0.00%  bench    libarrow.so.2200.0.0          [.] operator()<> (inlined)
+     3.39%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::Future<std::shared_ptr<arrow::Buffer> >::MarkFinished(arrow::Result<std::shared_ptr<arrow::Buffer> >) (inlined)
+     3.39%     0.00%  bench    libarrow.so.2200.0.0          [.] operator()<arrow::io::RandomAccessFile::ReadAsync(const arrow::io::IOContext&, int64_t, int64_t)::<lambda()>&> (inlined)
+     3.28%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::io::internal::RandomAccessFileConcurrencyWrapper<arrow::io::ReadableFile>::ReadAt(long, long)
+     3.27%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::io::internal::SharedLockGuard<arrow::io::internal::SharedExclusiveChecker>::~SharedLockGuard() (inlined)
+     3.27%     0.01%  bench    libparquet.so.2200.0.0        [.] virtual thunk to parquet::(anonymous namespace)::DictDecoderImpl<parquet::PhysicalType<(parquet::Type::type)2> >::DecodeSpaced(long*, int, int, unsigned char const*, long)
+     3.27%     0.02%  bench    libparquet.so.2200.0.0        [.] int arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)
+     3.27%     0.00%  bench    libparquet.so.2200.0.0        [.] void arrow::util::RleBitPackedDecoder<int>::ParseWithCallable<arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}>(arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}&&) (inlined)
+     3.27%     0.00%  bench    libparquet.so.2200.0.0        [.] void arrow::util::RleBitPackedParser::Parse<arrow::util::RleBitPackedDecoder<int>::ParseWithCallable<arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}>(arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}&&)::{unnamed type#1}>(arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}&&) (inlined)
+     3.26%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::io::ReadableFile::ReadableFileImpl::ReadBufferAt(long, long)
+     3.24%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::Status::ok() const (inlined)
+     3.23%     0.03%  bench    libparquet.so.2200.0.0        [.] std::pair<int, arrow::util::RleBitPackedParser::ControlFlow> arrow::util::RleBitPackedParser::PeekImpl<arrow::util::RleBitPackedDecoder<int>::ParseWithCallable<arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#2}>(arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#2}&&)::{unnamed type#1}&>(arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#2}&&) const
+     3.21%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::util::RleBitPackedDecoder<int>::ParseWithCallable<arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}>(arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}&&)::{unnamed type#1}::OnBitPackedRun(arrow::util::BitPackedRun) (inlined)
+     3.21%     0.00%  bench    libparquet.so.2200.0.0        [.] auto arrow::util::RleBitPackedDecoder<int>::GetBatchWithDict<long>(long const*, int, long*, int)::{lambda(auto:1)#1}::operator()<arrow::util::BitPackedRun>(arrow::util::BitPackedRun) const (inlined)
+     3.20%     1.69%  bench    libparquet.so.2200.0.0        [.] arrow::util::internal::GetSpacedResult<int> arrow::util::internal::RunGetSpaced<arrow::util::internal::DictionaryConverter<long, int>, arrow::util::internal::UnreachableBitRunReader const, arrow::util::internal::AllSetBitRun, int>(arrow::util::internal::DictionaryConverter<long, int>*, arrow::util::internal::DictionaryConverter<long, int>::out_type*, int, int, int, arrow::util::internal::UnreachableBitRunReader const*, arrow::util::internal::AllSetBitRun*, arrow::util::BitPackedRunDecoder<int>*) [clone .isra.0]
+     3.10%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::Result<long>::ok() const (inlined)
+     3.10%     0.02%  bench    libarrow.so.2200.0.0          [.] arrow::io::OSFile::ReadAt(long, long, void*)
+     3.09%     0.01%  bench    libc.so.6                     [.] __libc_pread
+     3.08%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::Result<std::shared_ptr<arrow::Buffer> >::Result<std::shared_ptr<arrow::Buffer>, void>(arrow::Result<std::shared_ptr<arrow::Buffer> >&&) (inlined)
+     3.08%     0.01%  bench    libarrow.so.2200.0.0          [.] arrow::internal::FileReadAt(int, unsigned char*, long, long)
+     3.07%     0.00%  bench    libarrow.so.2200.0.0          [.] pread_compat (inlined)
+     3.07%     0.00%  bench    libc.so.6                     [.] __libc_pread64 (inlined)
+     3.06%     0.01%  bench    [kernel.kallsyms]             [.] vfs_read
+     3.06%     0.00%  bench    [kernel.kallsyms]             [.] __x64_sys_pread64
+     3.03%     0.00%  bench    [kernel.kallsyms]             [.] ext4_file_read_iter
+     3.03%     0.00%  bench    [kernel.kallsyms]             [.] generic_file_read_iter
+     3.01%     0.05%  bench    [kernel.kallsyms]             [.] filemap_read
+     2.96%     2.94%  bench    libc.so.6                     [.] __memmove_avx512_unaligned_erms
+     2.86%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd51a
+     2.85%     0.01%  bench    [kernel.kallsyms]             [.] copy_page_to_iter
+     2.85%     2.85%  bench    libzstd.so.1.5.5              [.] 0x000000000007751a
+     2.74%     2.72%  bench    [kernel.kallsyms]             [k] rep_movs_alternative
+     2.70%     0.03%  bench    libarrow.so.2200.0.0          [.] arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed(arrow::FutureState)
+     2.61%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::ConcreteFutureImpl::RunOrScheduleCallback(std::shared_ptr<arrow::FutureImpl> const&, arrow::FutureImpl::CallbackRecord&&, bool) (inlined)
+     2.61%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::operator()(arrow::FutureImpl const&) && (inlined)
+     2.61%     0.00%  bench    libarrow.so.2200.0.0          [.] std::default_delete<arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl>::operator()(arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl*) const (inlined)
+     2.61%     0.00%  bench    libarrow.so.2200.0.0          [.] std::unique_ptr<arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl, std::default_delete<arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl> >::~unique_ptr() (inlined)
+     2.51%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::Result<arrow::internal::Empty>::~Result() (inlined)
+     2.51%     0.00%  bench    libarrow.so.2200.0.0          [.] void arrow::Future<arrow::internal::Empty>::MarkFinished<arrow::internal::Empty, void>(arrow::Status)
+     2.30%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::ConcreteFutureImpl::RunOrScheduleCallback(std::shared_ptr<arrow::FutureImpl> const&, arrow::FutureImpl::CallbackRecord&&, bool)::{lambda()#1}::operator()() (inlined)
+     2.30%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::internal::FnOnce<void ()>::FnImpl<arrow::ConcreteFutureImpl::RunOrScheduleCallback(std::shared_ptr<arrow::FutureImpl> const&, arrow::FutureImpl::CallbackRecord&&, bool)::{lambda()#1}>::invoke()
+     2.30%     0.00%  bench    libarrow.so.2200.0.0          [.] arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::operator()(arrow::FutureImpl const&) && (inlined)
+     2.30%     0.00%  bench    libarrow.so.2200.0.0          [.] std::default_delete<arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl>::operator()(arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl*) const (inlined)
+     2.30%     0.00%  bench    libarrow.so.2200.0.0          [.] std::unique_ptr<arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl, std::default_delete<arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::Impl> >::~unique_ptr() (inlined)
+     2.26%     0.01%  bench    libparquet.so.2200.0.0        [.] arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::FnImpl<arrow::Future<arrow::internal::Empty>::WrapStatusyOnComplete::Callback<arrow::internal::Executor::DoTransfer<arrow::internal::Empty, arrow::Future<arrow::internal::Empty>, arrow::Status>(arrow::Future<arrow::internal::Empty>, bool)::{lambda(arrow::Status const&)#1}> >::invoke(arrow::FutureImpl const&)
+     2.25%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Future<arrow::internal::Empty>::WrapStatusyOnComplete::Callback<arrow::internal::Executor::DoTransfer<arrow::internal::Empty, arrow::Future<arrow::internal::Empty>, arrow::Status>(arrow::Future<arrow::internal::Empty>, bool)::{lambda(arrow::Status const&)#1}>::operator()(arrow::FutureImpl const&) && (inlined)
+     2.25%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Status::~Status() (inlined)
+     2.25%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::internal::Executor::DoTransfer<arrow::internal::Empty, arrow::Future<arrow::internal::Empty>, arrow::Status>(arrow::Future<arrow::internal::Empty>, bool)::{lambda(arrow::Status const&)#1}::operator()(arrow::Status const&) (inlined)
+     2.24%     0.01%  bench    libparquet.so.2200.0.0        [.] arrow::internal::FnOnce<void (arrow::FutureImpl const&)>::FnImpl<arrow::Future<arrow::internal::Empty>::WrapResultOnComplete::Callback<arrow::Future<arrow::internal::Empty>::ThenOnComplete<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}, arrow::Future<arrow::internal::Empty>::PassthruOnFailure<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}> > > >::invoke(arrow::FutureImpl const&)
+     2.24%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Future<arrow::internal::Empty>::ThenOnComplete<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}, arrow::Future<arrow::internal::Empty>::PassthruOnFailure<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}> >::operator()(arrow::Result<arrow::internal::Empty> const&) && (inlined)
+     2.24%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Future<arrow::internal::Empty>::WrapResultOnComplete::Callback<arrow::Future<arrow::internal::Empty>::ThenOnComplete<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}, arrow::Future<arrow::internal::Empty>::PassthruOnFailure<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}> > >::operator()(arrow::FutureImpl const&) && (inlined)
+     2.24%     0.00%  bench    libparquet.so.2200.0.0        [.] void arrow::detail::ContinueFuture::IgnoringArgsIf<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}, arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> >, arrow::internal::Empty const&>(std::integral_constant<bool, true>, arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> >&&, parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}&&, arrow::internal::Empty const&) const (inlined)
+     2.23%     0.00%  bench    libparquet.so.2200.0.0        [.] std::enable_if<arrow::detail::is_future<arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> > >::value, void>::type arrow::detail::ContinueFuture::operator()<parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}, , arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> >, arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> > >(arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> >, parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}&&) const (inlined)
+     2.11%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::RowGroupGenerator::FetchNext()::{lambda()#1}::operator()() const (inlined)
+     2.11%     0.00%  bench    libparquet.so.2200.0.0        [.] parquet::arrow::RowGroupGenerator::ReadOneRowGroup(arrow::internal::Executor*, std::shared_ptr<parquet::arrow::(anonymous namespace)::FileReaderImpl>, int, std::vector<int, std::allocator<int> > const&)
+     2.11%     0.00%  bench    libparquet.so.2200.0.0        [.] std::__shared_count<(__gnu_cxx::_Lock_policy)2>::~__shared_count() (inlined)
+     2.11%     0.00%  bench    libparquet.so.2200.0.0        [.] ~__shared_ptr (inlined)
+     2.11%     0.00%  bench    libparquet.so.2200.0.0        [.] ~shared_ptr (inlined)
+     2.10%     0.00%  bench    libparquet.so.2200.0.0        [.] Then<parquet::arrow::RowGroupGenerator::ReadOneRowGroup(arrow::internal::Executor*, std::shared_ptr<parquet::arrow::(anonymous namespace)::FileReaderImpl>, int, const std::vector<int>&)::<lambda(const std::shared_ptr<arrow::Table>&)> > (inlined)
+     2.09%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::Future<std::function<arrow::Future<std::shared_ptr<arrow::RecordBatch> > ()> >::Make() (inlined)
+     1.99%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd79b
+     1.99%     1.99%  bench    libzstd.so.1.5.5              [.] 0x000000000007779b
+     1.98%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd697
+     1.97%     1.97%  bench    libzstd.so.1.5.5              [.] 0x0000000000077697
+     1.92%     1.92%  bench    libzstd.so.1.5.5              [.] 0x0000000000077609
+     1.92%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd609
+     1.72%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd516
+     1.71%     1.71%  bench    libzstd.so.1.5.5              [.] 0x0000000000077516
+     1.66%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd3b9
+     1.66%     1.66%  bench    libzstd.so.1.5.5              [.] 0x00000000000773b9
+     1.62%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd3b4
+     1.61%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd8ed
+     1.61%     1.61%  bench    libzstd.so.1.5.5              [.] 0x00000000000773b4
+     1.60%     1.60%  bench    libzstd.so.1.5.5              [.] 0x00000000000778ed
+     1.54%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::util::BitPackedRunDecoder<int>::GetBatch(int*, int, int) (inlined)
+     1.52%     0.12%  bench    libparquet.so.2200.0.0        [.] int arrow::bit_util::BitReader::GetBatch<int>(int, int*, int)
+     1.43%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd6a7
+     1.42%     1.42%  bench    libzstd.so.1.5.5              [.] 0x00000000000776a7
+     1.38%     1.13%  bench    libarrow.so.2200.0.0          [.] arrow::internal::unpack32_avx512(unsigned char const*, unsigned int*, int, int)
+     1.37%     0.00%  bench    libarrow.so.2200.0.0          [.] unpack32_specialized<arrow::internal::(anonymous namespace)::UnpackBits512<(arrow::internal::DispatchLevel)3> > (inlined)
+     1.20%     0.00%  bench    libparquet.so.2200.0.0        [.] arrow::util::internal::DictionaryConverter<long, int>::WriteRange(long*, int const*, int) const (inlined)
+     1.17%     1.17%  bench    libzstd.so.1.5.5              [.] 0x00000000000773af
+     1.17%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd3af
+     1.16%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd4ee
+     1.15%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd7a5
+     1.14%     1.14%  bench    libzstd.so.1.5.5              [.] 0x00000000000777a5
+     1.14%     1.14%  bench    libzstd.so.1.5.5              [.] 0x00000000000774ee
+     1.12%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89c7283
+     1.07%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd67d
+     1.07%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89f0369
+     1.06%     1.06%  bench    libzstd.so.1.5.5              [.] 0x000000000007767d
+     1.06%     1.06%  bench    libzstd.so.1.5.5              [.] 0x00000000000aa369
+     1.05%     1.05%  bench    libzstd.so.1.5.5              [.] 0x00000000000774a8
+     1.05%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd4a8
+     1.02%     1.02%  bench    libzstd.so.1.5.5              [.] 0x00000000000773fa
+     1.02%     0.00%  bench    libzstd.so.1.5.5              [.] 0x00007c35c89bd3fa
+     1.00%     0.00%  bench    libarrow.so.2200.0.0          [.] unpack18_32 (inlined)
+#
+# (Cannot load tips.txt file, please install perf!)
+#

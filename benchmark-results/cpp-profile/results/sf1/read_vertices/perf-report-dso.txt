@@ -1,0 +1,24 @@
+# To display the perf.data header info, please use --header/--header-only options.
+#
+#
+# Total Lost Samples: 0
+#
+# Samples: 2K of event 'cpu/cycles/P'
+# Event count (approx.): 2832457221
+#
+# Overhead  Shared Object         
+# ........  ......................
+#
+    30.63%  libzstd.so.1.5.5      
+    29.40%  libparquet.so.2200.0.0
+    13.77%  libarrow.so.2200.0.0  
+    10.44%  bench                 
+     7.46%  libc.so.6             
+     3.84%  libgraphar.so         
+     3.79%  [kernel.kallsyms]     
+     0.55%  libstdc++.so.6.0.33   
+     0.08%  [vdso]                
+     0.04%  ld-linux-x86-64.so.2  
+#
+# (Cannot load tips.txt file, please install perf!)
+#

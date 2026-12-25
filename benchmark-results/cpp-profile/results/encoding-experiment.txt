@@ -1,0 +1,17 @@
+== adj 524288 rows
+  as written (C++ default: dict, nullable)         size   2.34 MB  write   31.88 ms  read    9.00 ms
+  required (non-null)                              size   2.33 MB  write   29.99 ms  read    9.04 ms
+  required + no dict                               size   1.83 MB  write   16.89 ms  read    8.54 ms
+  required + DELTA_BINARY_PACKED ints, no dict     size   1.40 MB  write    8.42 ms  read    2.96 ms
+  required + DELTA src, no-dict dst                size   1.78 MB  write   17.24 ms  read    7.99 ms
+  read dst column only (as written)                read    6.88 ms
+== offset 65537 rows
+  as written (C++ default: dict, nullable)         size   0.20 MB  write    3.76 ms  read    1.65 ms
+  required (non-null)                              size   0.20 MB  write    3.72 ms  read    1.68 ms
+  required + no dict                               size   0.07 MB  write    1.26 ms  read    1.49 ms
+  required + DELTA_BINARY_PACKED ints, no dict     size   0.05 MB  write    0.49 ms  read    1.06 ms
+== vertex 65536 rows
+  as written (C++ default: dict, nullable)         size   0.58 MB  write   10.88 ms  read    4.05 ms
+  required (non-null)                              size   0.58 MB  write   10.67 ms  read    4.02 ms
+  required + no dict                               size   0.25 MB  write    5.49 ms  read    3.30 ms
+  required + DELTA_BINARY_PACKED ints, no dict     size   0.10 MB  write    3.34 ms  read    2.10 ms

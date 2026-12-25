@@ -1,0 +1,7 @@
+Events disabled
+mark,start,3989.395129,rss_kb,52276,hwm_kb,911156
+Events enabled
+mark,stop,3991.939386,rss_kb,911756,hwm_kb,911756
+Events disabled
+[ perf record: Woken up 8 times to write data ]
+[ perf record: Captured and wrote 1.596 MB /home/ubuntu/results/sf10/csr/perf.data (7319 samples) ]

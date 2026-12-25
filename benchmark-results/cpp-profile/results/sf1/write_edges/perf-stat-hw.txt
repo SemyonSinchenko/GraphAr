@@ -1,0 +1,21 @@
+# started on Fri Dec 25 17:39:53 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench write_edges':
+
+       50753850829      cycles                                                                
+       92285178502      instructions                                                          
+       12861394743      branches                                                              
+         573275421      branch-misses                                                         
+                 0      cache-references                                                      
+                 0      cache-misses                                                          
+         955480070      L1-dcache-load-misses                                                 
+   <not supported>      LLC-load-misses                                                       
+          32541501      dTLB-load-misses                                                      
+
+      16.303215010 seconds time elapsed
+
+      12.988232000 seconds user
+       0.898461000 seconds sys
+
+

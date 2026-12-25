@@ -1,0 +1,168 @@
+577a8d9cb000-577a8d9d7000 r--p 00000000 103:01 1573004                   /opt/graphar-prof/bin/bench
+577a8d9d7000-577a8d9f0000 r-xp 0000c000 103:01 1573004                   /opt/graphar-prof/bin/bench
+577a8d9f0000-577a8d9f5000 r--p 00025000 103:01 1573004                   /opt/graphar-prof/bin/bench
+577a8d9f5000-577a8d9f7000 r--p 0002a000 103:01 1573004                   /opt/graphar-prof/bin/bench
+577a8d9f7000-577a8d9f8000 rw-p 0002c000 103:01 1573004                   /opt/graphar-prof/bin/bench
+577ac8d2a000-577ac8d6c000 rw-p 00000000 00:00 0                          [heap]
+759ca4000000-759ca4021000 rw-p 00000000 00:00 0 
+759ca4021000-759ca8000000 ---p 00000000 00:00 0 
+759cac000000-759cac021000 rw-p 00000000 00:00 0 
+759cac021000-759cb0000000 ---p 00000000 00:00 0 
+759cb0000000-759cb0021000 rw-p 00000000 00:00 0 
+759cb0021000-759cb4000000 ---p 00000000 00:00 0 
+759cb4000000-759cb416f000 rw-p 00000000 00:00 0 
+759cb416f000-759cb8000000 ---p 00000000 00:00 0 
+759cb83ac000-759cb83ad000 ---p 00000000 00:00 0 
+759cb83ad000-759cb8bad000 rw-p 00000000 00:00 0 
+759cb8bad000-759cb8bae000 ---p 00000000 00:00 0 
+759cb8bae000-759cb93ae000 rw-p 00000000 00:00 0 
+759cb93ae000-759cb93af000 ---p 00000000 00:00 0 
+759cb93af000-759cb9baf000 rw-p 00000000 00:00 0 
+759cb9baf000-759cb9bb0000 ---p 00000000 00:00 0 
+759cb9bb0000-759cba3b0000 rw-p 00000000 00:00 0 
+759cba3b0000-759cfa3b0000 rw-p 00000000 00:00 0                          [anon:mimalloc]
+759cfa3bf000-759cfa5ff000 rw-p 00000000 00:00 0                          [anon:mimalloc]
+759cfa5ff000-759cfa600000 ---p 00000000 00:00 0 
+759cfa600000-759cfae00000 rw-p 00000000 00:00 0 
+759cfae00000-759cfb600000 rw-p 00000000 00:00 0 
+759cfb600000-759cfb6b3000 r--p 00000000 103:01 5391                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+759cfb6b3000-759cfb9e7000 r-xp 000b3000 103:01 5391                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+759cfb9e7000-759cfbab2000 r--p 003e7000 103:01 5391                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+759cfbab2000-759cfbb0e000 r--p 004b1000 103:01 5391                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+759cfbb0e000-759cfbb11000 rw-p 0050d000 103:01 5391                      /usr/lib/x86_64-linux-gnu/libcrypto.so.3
+759cfbb11000-759cfbb14000 rw-p 00000000 00:00 0 
+759cfbbbd000-759cfbbcd000 rw-p 00000000 00:00 0                          [anon:mimalloc]
+759cfbbcd000-759cfbbd2000 rw-p 00000000 00:00 0 
+759cfbbd2000-759cfbbf0000 r--p 00000000 103:01 5392                      /usr/lib/x86_64-linux-gnu/libssl.so.3
+759cfbbf0000-759cfbc52000 r-xp 0001e000 103:01 5392                      /usr/lib/x86_64-linux-gnu/libssl.so.3
+759cfbc52000-759cfbc6e000 r--p 00080000 103:01 5392                      /usr/lib/x86_64-linux-gnu/libssl.so.3
+759cfbc6e000-759cfbc78000 r--p 0009c000 103:01 5392                      /usr/lib/x86_64-linux-gnu/libssl.so.3
+759cfbc78000-759cfbc7c000 rw-p 000a6000 103:01 5392                      /usr/lib/x86_64-linux-gnu/libssl.so.3
+759cfbc7c000-759cfbc7d000 r--p 00000000 103:01 6446                      /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0
+759cfbc7d000-759cfbc7e000 r-xp 00001000 103:01 6446                      /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0
+759cfbc7e000-759cfbc9d000 r--p 00002000 103:01 6446                      /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0
+759cfbc9d000-759cfbc9e000 r--p 00021000 103:01 6446                      /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0
+759cfbc9e000-759cfbc9f000 rw-p 00022000 103:01 6446                      /usr/lib/x86_64-linux-gnu/libbrotlicommon.so.1.1.0
+759cfbc9f000-759cfbca0000 r--p 00000000 103:01 21731                     /usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0
+759cfbca0000-759cfbca2000 r-xp 00001000 103:01 21731                     /usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0
+759cfbca2000-759cfbcf4000 r--p 00003000 103:01 21731                     /usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0
+759cfbcf4000-759cfbcf5000 r--p 00054000 103:01 21731                     /usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0
+759cfbcf5000-759cfbcf6000 rw-p 00055000 103:01 21731                     /usr/lib/x86_64-linux-gnu/libutf8proc.so.3.0.0
+759cfbcf6000-759cfbcff000 r--p 00000000 103:01 21664                     /usr/lib/x86_64-linux-gnu/libre2.so.10.0.0
+759cfbcff000-759cfbd40000 r-xp 00009000 103:01 21664                     /usr/lib/x86_64-linux-gnu/libre2.so.10.0.0
+759cfbd40000-759cfbd53000 r--p 0004a000 103:01 21664                     /usr/lib/x86_64-linux-gnu/libre2.so.10.0.0
+759cfbd53000-759cfbd57000 r--p 0005d000 103:01 21664                     /usr/lib/x86_64-linux-gnu/libre2.so.10.0.0
+759cfbd57000-759cfbd58000 rw-p 00061000 103:01 21664                     /usr/lib/x86_64-linux-gnu/libre2.so.10.0.0
+759cfbd58000-759cfbdb1000 r--p 00000000 103:01 1048900                   /opt/arrow-prof/lib/libarrow_acero.so.2200.0.0
+759cfbdb1000-759cfbedb000 r-xp 00059000 103:01 1048900                   /opt/arrow-prof/lib/libarrow_acero.so.2200.0.0
+759cfbedb000-759cfbf0f000 r--p 00183000 103:01 1048900                   /opt/arrow-prof/lib/libarrow_acero.so.2200.0.0
+759cfbf0f000-759cfbf14000 r--p 001b7000 103:01 1048900                   /opt/arrow-prof/lib/libarrow_acero.so.2200.0.0
+759cfbf14000-759cfbf17000 rw-p 001bc000 103:01 1048900                   /opt/arrow-prof/lib/libarrow_acero.so.2200.0.0
+759cfbf17000-759cfbf27000 r--p 00000000 103:01 3390                      /usr/lib/x86_64-linux-gnu/libm.so.6
+759cfbf27000-759cfbfa6000 r-xp 00010000 103:01 3390                      /usr/lib/x86_64-linux-gnu/libm.so.6
+759cfbfa6000-759cfbffe000 r--p 0008f000 103:01 3390                      /usr/lib/x86_64-linux-gnu/libm.so.6
+759cfbffe000-759cfbfff000 r--p 000e7000 103:01 3390                      /usr/lib/x86_64-linux-gnu/libm.so.6
+759cfbfff000-759cfc000000 rw-p 000e8000 103:01 3390                      /usr/lib/x86_64-linux-gnu/libm.so.6
+759cfc000000-759cfc0ee000 r--p 00000000 103:01 1048593                   /opt/arrow-prof/lib/libarrow_compute.so.2200.0.0
+759cfc0ee000-759cfcbc2000 r-xp 000ee000 103:01 1048593                   /opt/arrow-prof/lib/libarrow_compute.so.2200.0.0
+759cfcbc2000-759cfcd1c000 r--p 00bc2000 103:01 1048593                   /opt/arrow-prof/lib/libarrow_compute.so.2200.0.0
+759cfcd1c000-759cfcd37000 r--p 00d1b000 103:01 1048593                   /opt/arrow-prof/lib/libarrow_compute.so.2200.0.0
+759cfcd37000-759cfcd3b000 rw-p 00d36000 103:01 1048593                   /opt/arrow-prof/lib/libarrow_compute.so.2200.0.0
+759cfcd3b000-759cfcd46000 rw-p 00000000 00:00 0 
+759cfcd46000-759cfcd4a000 r--p 00000000 103:01 5068                      /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.5
+759cfcd4a000-759cfcdf1000 r-xp 00004000 103:01 5068                      /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.5
+759cfcdf1000-759cfcdfe000 r--p 000ab000 103:01 5068                      /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.5
+759cfcdfe000-759cfcdff000 r--p 000b7000 103:01 5068                      /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.5
+759cfcdff000-759cfce00000 rw-p 000b8000 103:01 5068                      /usr/lib/x86_64-linux-gnu/libzstd.so.1.5.5
+759cfce00000-759cfcee2000 r--p 00000000 103:01 1048977                   /opt/arrow-prof/lib/libparquet.so.2200.0.0
+759cfcee2000-759cfd144000 r-xp 000e2000 103:01 1048977                   /opt/arrow-prof/lib/libparquet.so.2200.0.0
+759cfd144000-759cfd1d3000 r--p 00344000 103:01 1048977                   /opt/arrow-prof/lib/libparquet.so.2200.0.0
+759cfd1d3000-759cfd1f5000 r--p 003d3000 103:01 1048977                   /opt/arrow-prof/lib/libparquet.so.2200.0.0
+759cfd1f5000-759cfd1f9000 rw-p 003f5000 103:01 1048977                   /opt/arrow-prof/lib/libparquet.so.2200.0.0
+759cfd1fa000-759cfd200000 rw-p 00000000 00:00 0 
+759cfd200000-759cfd228000 r--p 00000000 103:01 3387                      /usr/lib/x86_64-linux-gnu/libc.so.6
+759cfd228000-759cfd3b0000 r-xp 00028000 103:01 3387                      /usr/lib/x86_64-linux-gnu/libc.so.6
+759cfd3b0000-759cfd3ff000 r--p 001b0000 103:01 3387                      /usr/lib/x86_64-linux-gnu/libc.so.6
+759cfd3ff000-759cfd403000 r--p 001fe000 103:01 3387                      /usr/lib/x86_64-linux-gnu/libc.so.6
+759cfd403000-759cfd405000 rw-p 00202000 103:01 3387                      /usr/lib/x86_64-linux-gnu/libc.so.6
+759cfd405000-759cfd414000 rw-p 00000000 00:00 0 
+759cfd414000-759cfd416000 rw-p 00000000 00:00 0 
+759cfd416000-759cfd4be000 r--p 00000000 103:01 1048927                   /opt/arrow-prof/lib/libarrow_dataset.so.2200.0.0
+759cfd4be000-759cfd5b6000 r-xp 000a8000 103:01 1048927                   /opt/arrow-prof/lib/libarrow_dataset.so.2200.0.0
+759cfd5b6000-759cfd5f5000 r--p 001a0000 103:01 1048927                   /opt/arrow-prof/lib/libarrow_dataset.so.2200.0.0
+759cfd5f5000-759cfd5fd000 r--p 001df000 103:01 1048927                   /opt/arrow-prof/lib/libarrow_dataset.so.2200.0.0
+759cfd5fd000-759cfd5ff000 rw-p 001e7000 103:01 1048927                   /opt/arrow-prof/lib/libarrow_dataset.so.2200.0.0
+759cfd5ff000-759cfd600000 rw-p 00000000 00:00 0 
+759cfd600000-759cfd69d000 r--p 00000000 103:01 5106                      /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+759cfd69d000-759cfd7e5000 r-xp 0009d000 103:01 5106                      /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+759cfd7e5000-759cfd86c000 r--p 001e5000 103:01 5106                      /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+759cfd86c000-759cfd877000 r--p 0026b000 103:01 5106                      /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+759cfd877000-759cfd87a000 rw-p 00276000 103:01 5106                      /usr/lib/x86_64-linux-gnu/libstdc++.so.6.0.33
+759cfd87a000-759cfd87e000 rw-p 00000000 00:00 0 
+759cfd87e000-759cfd8aa000 r--p 00000000 103:01 21686                     /usr/lib/x86_64-linux-gnu/libthrift-0.19.0.so
+759cfd8aa000-759cfd8f7000 r-xp 0002c000 103:01 21686                     /usr/lib/x86_64-linux-gnu/libthrift-0.19.0.so
+759cfd8f7000-759cfd911000 r--p 00079000 103:01 21686                     /usr/lib/x86_64-linux-gnu/libthrift-0.19.0.so
+759cfd911000-759cfd916000 r--p 00092000 103:01 21686                     /usr/lib/x86_64-linux-gnu/libthrift-0.19.0.so
+759cfd916000-759cfd917000 rw-p 00097000 103:01 21686                     /usr/lib/x86_64-linux-gnu/libthrift-0.19.0.so
+759cfd917000-759cfd918000 rw-p 00000000 00:00 0 
+759cfd918000-759cfd91a000 r--p 00000000 103:01 5079                      /usr/lib/x86_64-linux-gnu/libz.so.1.3
+759cfd91a000-759cfd92c000 r-xp 00002000 103:01 5079                      /usr/lib/x86_64-linux-gnu/libz.so.1.3
+759cfd92c000-759cfd932000 r--p 00014000 103:01 5079                      /usr/lib/x86_64-linux-gnu/libz.so.1.3
+759cfd932000-759cfd933000 r--p 0001a000 103:01 5079                      /usr/lib/x86_64-linux-gnu/libz.so.1.3
+759cfd933000-759cfd934000 rw-p 0001b000 103:01 5079                      /usr/lib/x86_64-linux-gnu/libz.so.1.3
+759cfd934000-759cfd937000 r--p 00000000 103:01 6620                      /usr/lib/x86_64-linux-gnu/libsnappy.so.1.1.10
+759cfd937000-759cfd93c000 r-xp 00003000 103:01 6620                      /usr/lib/x86_64-linux-gnu/libsnappy.so.1.1.10
+759cfd93c000-759cfd93d000 r--p 00008000 103:01 6620                      /usr/lib/x86_64-linux-gnu/libsnappy.so.1.1.10
+759cfd93d000-759cfd93e000 r--p 00009000 103:01 6620                      /usr/lib/x86_64-linux-gnu/libsnappy.so.1.1.10
+759cfd93e000-759cfd93f000 rw-p 0000a000 103:01 6620                      /usr/lib/x86_64-linux-gnu/libsnappy.so.1.1.10
+759cfd93f000-759cfd942000 r--p 00000000 103:01 5074                      /usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4
+759cfd942000-759cfd95d000 r-xp 00003000 103:01 5074                      /usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4
+759cfd95d000-759cfd95f000 r--p 0001e000 103:01 5074                      /usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4
+759cfd95f000-759cfd960000 r--p 00020000 103:01 5074                      /usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4
+759cfd960000-759cfd961000 rw-p 00021000 103:01 5074                      /usr/lib/x86_64-linux-gnu/liblz4.so.1.9.4
+759cfd961000-759cfd962000 r--p 00000000 103:01 6450                      /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0
+759cfd962000-759cfd9ae000 r-xp 00001000 103:01 6450                      /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0
+759cfd9ae000-759cfd9fe000 r--p 0004d000 103:01 6450                      /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0
+759cfd9fe000-759cfd9ff000 r--p 0009c000 103:01 6450                      /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0
+759cfd9ff000-759cfda00000 rw-p 0009d000 103:01 6450                      /usr/lib/x86_64-linux-gnu/libbrotlienc.so.1.1.0
+759cfda00000-759cfdcb8000 r--p 00000000 103:01 1048603                   /opt/arrow-prof/lib/libarrow.so.2200.0.0
+759cfdcb8000-759cfe750000 r-xp 002b8000 103:01 1048603                   /opt/arrow-prof/lib/libarrow.so.2200.0.0
+759cfe750000-759cfe917000 r--p 00d50000 103:01 1048603                   /opt/arrow-prof/lib/libarrow.so.2200.0.0
+759cfe917000-759cfe951000 r--p 00f17000 103:01 1048603                   /opt/arrow-prof/lib/libarrow.so.2200.0.0
+759cfe951000-759cfe95f000 rw-p 00f51000 103:01 1048603                   /opt/arrow-prof/lib/libarrow.so.2200.0.0
+759cfe95f000-759cfeb74000 rw-p 00000000 00:00 0 
+759cfeb75000-759cfeb7b000 rw-p 00000000 00:00 0 
+759cfeb7b000-759cfeb7d000 r--p 00000000 103:01 5073                      /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+759cfeb7d000-759cfeb8b000 r-xp 00002000 103:01 5073                      /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+759cfeb8b000-759cfeb8d000 r--p 00010000 103:01 5073                      /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+759cfeb8d000-759cfeb8e000 r--p 00011000 103:01 5073                      /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+759cfeb8e000-759cfeb8f000 rw-p 00012000 103:01 5073                      /usr/lib/x86_64-linux-gnu/libbz2.so.1.0.4
+759cfeb8f000-759cfeb91000 rw-p 00000000 00:00 0 
+759cfeb91000-759cfeb92000 r--p 00000000 103:01 6447                      /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0
+759cfeb92000-759cfeb9a000 r-xp 00001000 103:01 6447                      /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0
+759cfeb9a000-759cfeb9d000 r--p 00009000 103:01 6447                      /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0
+759cfeb9d000-759cfeb9e000 r--p 0000b000 103:01 6447                      /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0
+759cfeb9e000-759cfeb9f000 rw-p 0000c000 103:01 6447                      /usr/lib/x86_64-linux-gnu/libbrotlidec.so.1.1.0
+759cfeb9f000-759cfeba1000 rw-p 00000000 00:00 0 
+759cfeba1000-759cfeba5000 r--p 00000000 103:01 6322                      /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+759cfeba5000-759cfebc9000 r-xp 00004000 103:01 6322                      /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+759cfebc9000-759cfebcd000 r--p 00028000 103:01 6322                      /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+759cfebcd000-759cfebce000 r--p 0002b000 103:01 6322                      /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+759cfebce000-759cfebcf000 rw-p 0002c000 103:01 6322                      /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+759cfebd9000-759cfec28000 r--p 00000000 103:01 1572976                   /opt/graphar-prof/lib/libgraphar.so
+759cfec28000-759cfed05000 r-xp 0004f000 103:01 1572976                   /opt/graphar-prof/lib/libgraphar.so
+759cfed05000-759cfed2b000 r--p 0012c000 103:01 1572976                   /opt/graphar-prof/lib/libgraphar.so
+759cfed2b000-759cfed2f000 r--p 00151000 103:01 1572976                   /opt/graphar-prof/lib/libgraphar.so
+759cfed2f000-759cfed31000 rw-p 00155000 103:01 1572976                   /opt/graphar-prof/lib/libgraphar.so
+759cfed31000-759cfed34000 rw-p 00000000 00:00 0 
+759cfed34000-759cfed38000 r--p 00000000 00:00 0                          [vvar]
+759cfed38000-759cfed3a000 r--p 00000000 00:00 0                          [vvar_vclock]
+759cfed3a000-759cfed3c000 r-xp 00000000 00:00 0                          [vdso]
+759cfed3c000-759cfed3d000 r--p 00000000 103:01 3384                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+759cfed3d000-759cfed68000 r-xp 00001000 103:01 3384                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+759cfed68000-759cfed72000 r--p 0002c000 103:01 3384                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+759cfed72000-759cfed74000 r--p 00036000 103:01 3384                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+759cfed74000-759cfed76000 rw-p 00038000 103:01 3384                      /usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2
+7ffe126a6000-7ffe126c7000 rw-p 00000000 00:00 0                          [stack]
+7fffffffe000-7ffffffff000 --xp 00000000 00:00 0                          [uprobes]
+ffffffffff600000-ffffffffff601000 --xp 00000000 00:00 0                  [vsyscall]

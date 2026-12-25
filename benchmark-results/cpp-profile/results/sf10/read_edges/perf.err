@@ -1,0 +1,7 @@
+Events disabled
+mark,start,3859.339239,rss_kb,67624,hwm_kb,90816
+Events enabled
+mark,stop,3863.123540,rss_kb,68220,hwm_kb,90816
+Events disabled
+[ perf record: Woken up 10 times to write data ]
+[ perf record: Captured and wrote 2.143 MB /home/ubuntu/results/sf10/read_edges/perf.data (10825 samples) ]

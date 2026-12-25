@@ -1,0 +1,1094 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1800" height="1206" onload="init(evt)" viewBox="0 0 1800 1206" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eef2ee" offset="5%" />
+		<stop stop-color="#e0ffe0" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1800.0" height="1206.0" fill="url(#background)"  />
+<text id="title" x="900.00" y="24" >C++ neighbors sf1: page faults (first touch of memory)</text>
+<text id="details" x="10.00" y="1189" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1690.00" y="24" >Search</text>
+<text id="ignorecase" x="1774.00" y="24" >ic</text>
+<text id="matched" x="1690.00" y="1189" > </text>
+<g id="frames">
+<g >
+<title>std::__shared_ptr&lt;parquet::InternalFileDecryptor,  (1 faults, 0.49%)</title><rect x="1781.2" y="437" width="8.8" height="15.0" fill="rgb(0,220,129)" rx="2" ry="2" />
+<text  x="1784.23" y="447.5" ></text>
+</g>
+<g >
+<title>__x64_sys_pread64 (15 faults, 7.39%)</title><rect x="1640.9" y="581" width="131.6" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="1643.94" y="591.5" >__x64_sys_pread64</text>
+</g>
+<g >
+<title>arrow::Status::ok (1 faults, 0.49%)</title><rect x="1772.5" y="725" width="8.7" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1775.46" y="735.5" ></text>
+</g>
+<g >
+<title>parquet::ReaderProperties::~ReaderProperties (1 faults, 0.49%)</title><rect x="1781.2" y="277" width="8.8" height="15.0" fill="rgb(0,213,97)" rx="2" ry="2" />
+<text  x="1784.23" y="287.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 faults, 0.49%)</title><rect x="1781.2" y="501" width="8.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1784.23" y="511.5" ></text>
+</g>
+<g >
+<title>arrow::Status::~Status (177 faults, 87.19%)</title><rect x="88.9" y="789" width="1552.0" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="91.92" y="799.5" >arrow::Status::~Status</text>
+</g>
+<g >
+<title>do_syscall_64 (15 faults, 7.39%)</title><rect x="1640.9" y="613" width="131.6" height="15.0" fill="rgb(0,194,18)" rx="2" ry="2" />
+<text  x="1643.94" y="623.5" >do_syscall_64</text>
+</g>
+<g >
+<title>parquet::arrow::RowGroupGenerator::ReadOneRowGroup (177 faults, 87.19%)</title><rect x="88.9" y="501" width="1552.0" height="15.0" fill="rgb(0,209,80)" rx="2" ry="2" />
+<text  x="91.92" y="511.5" >parquet::arrow::RowGroupGenerator::ReadOneRowGroup</text>
+</g>
+<g >
+<title>arrow::io::OSFile::ReadAt (15 faults, 7.39%)</title><rect x="1640.9" y="709" width="131.6" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="1643.94" y="719.5" >arrow::io::OSFil..</text>
+</g>
+<g >
+<title>parquet::SerializedFile::ParseUnencryptedFileMetadata (1 faults, 0.49%)</title><rect x="1781.2" y="405" width="8.8" height="15.0" fill="rgb(0,220,130)" rx="2" ry="2" />
+<text  x="1784.23" y="415.5" ></text>
+</g>
+<g >
+<title>arrow::internal::Executor::DoTransfer&lt;arrow::internal::Empty, arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Status&gt; (177 faults, 87.19%)</title><rect x="88.9" y="805" width="1552.0" height="15.0" fill="rgb(0,228,161)" rx="2" ry="2" />
+<text  x="91.92" y="815.5" >arrow::internal::Executor::DoTransfer&lt;arrow::internal::Empty, arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Status&gt;</text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked (194 faults, 95.57%)</title><rect x="88.9" y="1077" width="1701.1" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="91.92" y="1087.5" >std::thread::_State_impl&lt;std::thread::_Invoker&lt;std::tuple&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::Page&gt;::operator= (27 faults, 13.30%)</title><rect x="1404.2" y="277" width="236.7" height="15.0" fill="rgb(0,236,196)" rx="2" ry="2" />
+<text  x="1407.19" y="287.5" >std::shared_ptr&lt;parquet::Page&gt;:..</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="645" width="1552.0" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="91.92" y="655.5" >arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Decompress (23 faults, 11.33%)</title><rect x="1404.2" y="133" width="201.7" height="15.0" fill="rgb(0,210,86)" rx="2" ry="2" />
+<text  x="1407.19" y="143.5" >arrow::util::internal::(an..</text>
+</g>
+<g >
+<title>arrow::internal::FileReadAt (15 faults, 7.39%)</title><rect x="1640.9" y="693" width="131.6" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="1643.94" y="703.5" >arrow::internal:..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::FileDecryptionProperties,  (1 faults, 0.49%)</title><rect x="1781.2" y="245" width="8.8" height="15.0" fill="rgb(0,218,118)" rx="2" ry="2" />
+<text  x="1784.23" y="255.5" ></text>
+</g>
+<g >
+<title>__call&lt;void, 0, 1&gt; (17 faults, 8.37%)</title><rect x="1640.9" y="885" width="149.1" height="15.0" fill="rgb(0,209,81)" rx="2" ry="2" />
+<text  x="1643.94" y="895.5" >__call&lt;void, 0, 1&gt;</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (23 faults, 11.33%)</title><rect x="1404.2" y="197" width="201.7" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1407.19" y="207.5" >std::__shared_ptr&lt;arrow::B..</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::FileMetaData&gt;::shared_ptr&lt;parquet::FileMetaData, void&gt; (1 faults, 0.49%)</title><rect x="1781.2" y="325" width="8.8" height="15.0" fill="rgb(0,199,38)" rx="2" ry="2" />
+<text  x="1784.23" y="335.5" ></text>
+</g>
+<g >
+<title>rep_movs_alternative (15 faults, 7.39%)</title><rect x="1640.9" y="485" width="131.6" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="1643.94" y="495.5" >rep_movs_alterna..</text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::~Result (1 faults, 0.49%)</title><rect x="1781.2" y="805" width="8.8" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="1784.23" y="815.5" ></text>
+</g>
+<g >
+<title>Then&lt;parquet::arrow::RowGroupGenerator::ReadOneRowGroup (177 faults, 87.19%)</title><rect x="88.9" y="485" width="1552.0" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="91.92" y="495.5" >Then&lt;parquet::arrow::RowGroupGenerator::ReadOneRowGroup</text>
+</g>
+<g >
+<title>malloc (1 faults, 0.49%)</title><rect x="1781.2" y="53" width="8.8" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1784.23" y="63.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::NextPage (27 faults, 13.30%)</title><rect x="1404.2" y="229" width="236.7" height="15.0" fill="rgb(0,211,92)" rx="2" ry="2" />
+<text  x="1407.19" y="239.5" >parquet::(anonymous namespace):..</text>
+</g>
+<g >
+<title>ConfigureDictionary (150 faults, 73.89%)</title><rect x="88.9" y="277" width="1315.3" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="91.92" y="287.5" >ConfigureDictionary</text>
+</g>
+<g >
+<title>std::allocator_traits&lt;std::allocator&lt;parquet::format::SchemaElement&gt; &gt;::allocate (1 faults, 0.49%)</title><rect x="1781.2" y="101" width="8.8" height="15.0" fill="rgb(0,213,98)" rx="2" ry="2" />
+<text  x="1784.23" y="111.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::ThenOnComplete&lt;parquet::SerializedFile::ParseMetaDataAsync (1 faults, 0.49%)</title><rect x="1781.2" y="629" width="8.8" height="15.0" fill="rgb(0,220,129)" rx="2" ry="2" />
+<text  x="1784.23" y="639.5" ></text>
+</g>
+<g >
+<title>pread_compat (15 faults, 7.39%)</title><rect x="1640.9" y="677" width="131.6" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1643.94" y="687.5" >pread_compat</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::operator= (23 faults, 11.33%)</title><rect x="1404.2" y="213" width="201.7" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="1407.19" y="223.5" >std::shared_ptr&lt;arrow::Buf..</text>
+</g>
+<g >
+<title>parquet::internal::(anonymous namespace)::TypedRecordReader&lt;parquet::PhysicalType&lt; (177 faults, 87.19%)</title><rect x="88.9" y="325" width="1552.0" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="91.92" y="335.5" >parquet::internal::(anonymous namespace)::TypedRecordReader&lt;parquet::PhysicalType&lt;</text>
+</g>
+<g >
+<title>parquet::SerializedFile::ParseMetaDataFinal (1 faults, 0.49%)</title><rect x="1781.2" y="469" width="8.8" height="15.0" fill="rgb(0,194,19)" rx="2" ry="2" />
+<text  x="1784.23" y="479.5" ></text>
+</g>
+<g >
+<title>arrow::Status::ok (15 faults, 7.39%)</title><rect x="1640.9" y="725" width="131.6" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1643.94" y="735.5" >arrow::Status::ok</text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::ThenOnComplete&lt;parquet::SerializedFile::ParseMetaDataAsync (1 faults, 0.49%)</title><rect x="1781.2" y="645" width="8.8" height="15.0" fill="rgb(0,233,180)" rx="2" ry="2" />
+<text  x="1784.23" y="655.5" ></text>
+</g>
+<g >
+<title>vfs_read (15 faults, 7.39%)</title><rect x="1640.9" y="565" width="131.6" height="15.0" fill="rgb(0,209,81)" rx="2" ry="2" />
+<text  x="1643.94" y="575.5" >vfs_read</text>
+</g>
+<g >
+<title>WorkerLoop (194 faults, 95.57%)</title><rect x="88.9" y="981" width="1701.1" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="91.92" y="991.5" >WorkerLoop</text>
+</g>
+<g >
+<title>__libc_pread (15 faults, 7.39%)</title><rect x="1640.9" y="661" width="131.6" height="15.0" fill="rgb(0,223,142)" rx="2" ry="2" />
+<text  x="1643.94" y="671.5" >__libc_pread</text>
+</g>
+<g >
+<title>ZSTD_decompress_usingDDict (4 faults, 1.97%)</title><rect x="1605.9" y="101" width="35.0" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1608.86" y="111.5" >ZS..</text>
+</g>
+<g >
+<title>ZSTD_decompress_usingDDict (21 faults, 10.34%)</title><rect x="1404.2" y="101" width="184.1" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1407.19" y="111.5" >ZSTD_decompress_usingDDict</text>
+</g>
+<g >
+<title>std::enable_if&lt;arrow::detail::is_future&lt;arrow::Future&lt;arrow::internal::Empty&gt; &gt;::value, void&gt;::type arrow::detail::ContinueFuture::operator (1 faults, 0.49%)</title><rect x="1781.2" y="597" width="8.8" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="1784.23" y="607.5" ></text>
+</g>
+<g >
+<title>operator (17 faults, 8.37%)</title><rect x="1640.9" y="901" width="149.1" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1643.94" y="911.5" >operator</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (21 faults, 10.34%)</title><rect x="1404.2" y="85" width="184.1" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1407.19" y="95.5" >[libzstd.so.1.5.5]</text>
+</g>
+<g >
+<title>std::vector&lt;parquet::format::SchemaElement, std::allocator&lt;parquet::format::SchemaElement&gt; &gt;::resize (1 faults, 0.49%)</title><rect x="1781.2" y="165" width="8.8" height="15.0" fill="rgb(0,217,117)" rx="2" ry="2" />
+<text  x="1784.23" y="175.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (177 faults, 87.19%)</title><rect x="88.9" y="357" width="1552.0" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="91.92" y="367.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>[libstdc++.so.6.0.33] (194 faults, 95.57%)</title><rect x="88.9" y="1093" width="1701.1" height="15.0" fill="rgb(0,201,47)" rx="2" ry="2" />
+<text  x="91.92" y="1103.5" >[libstdc++.so.6.0.33]</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="661" width="1552.0" height="15.0" fill="rgb(0,203,55)" rx="2" ry="2" />
+<text  x="91.92" y="671.5" >std::default_delete&lt;arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::DecompressIfNeeded (23 faults, 11.33%)</title><rect x="1404.2" y="165" width="201.7" height="15.0" fill="rgb(0,219,125)" rx="2" ry="2" />
+<text  x="1407.19" y="175.5" >parquet::(anonymous namesp..</text>
+</g>
+<g >
+<title>_int_malloc (2 faults, 0.99%)</title><rect x="1588.3" y="69" width="17.6" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="1591.33" y="79.5" ></text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadColumn (177 faults, 87.19%)</title><rect x="88.9" y="389" width="1552.0" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="91.92" y="399.5" >parquet::arrow::(anonymous namespace)::FileReaderImpl::ReadColumn</text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::SerializedPageReader::DecompressIfNeeded (4 faults, 1.97%)</title><rect x="1605.9" y="165" width="35.0" height="15.0" fill="rgb(0,219,125)" rx="2" ry="2" />
+<text  x="1608.86" y="175.5" >pa..</text>
+</g>
+<g >
+<title>operator (17 faults, 8.37%)</title><rect x="1640.9" y="837" width="149.1" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="1643.94" y="847.5" >operator</text>
+</g>
+<g >
+<title>x64_sys_call (15 faults, 7.39%)</title><rect x="1640.9" y="597" width="131.6" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="1643.94" y="607.5" >x64_sys_call</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (21 faults, 10.34%)</title><rect x="1404.2" y="69" width="184.1" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1407.19" y="79.5" >[libzstd.so.1.5.5]</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (1 faults, 0.49%)</title><rect x="1781.2" y="693" width="8.8" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="1784.23" y="703.5" ></text>
+</g>
+<g >
+<title>operator (194 faults, 95.57%)</title><rect x="88.9" y="1061" width="1701.1" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="91.92" y="1071.5" >operator</text>
+</g>
+<g >
+<title>copy_page_to_iter (15 faults, 7.39%)</title><rect x="1640.9" y="501" width="131.6" height="15.0" fill="rgb(0,194,20)" rx="2" ry="2" />
+<text  x="1643.94" y="511.5" >copy_page_to_iter</text>
+</g>
+<g >
+<title>void arrow::Future&lt;arrow::internal::Empty&gt;::MarkFinished&lt;arrow::internal::Empty, void&gt; (177 faults, 87.19%)</title><rect x="88.9" y="773" width="1552.0" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="91.92" y="783.5" >void arrow::Future&lt;arrow::internal::Empty&gt;::MarkFinished&lt;arrow::internal::Empty, void&gt;</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (4 faults, 1.97%)</title><rect x="1605.9" y="69" width="35.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1608.86" y="79.5" >[l..</text>
+</g>
+<g >
+<title>filemap_read (15 faults, 7.39%)</title><rect x="1640.9" y="517" width="131.6" height="15.0" fill="rgb(0,231,175)" rx="2" ry="2" />
+<text  x="1643.94" y="527.5" >filemap_read</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (194 faults, 95.57%)</title><rect x="88.9" y="965" width="1701.1" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="91.92" y="975.5" >arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>std::_Vector_base&lt;parquet::format::SchemaElement, std::allocator&lt;parquet::format::SchemaElement&gt; &gt;::_M_allocate (1 faults, 0.49%)</title><rect x="1781.2" y="117" width="8.8" height="15.0" fill="rgb(0,211,88)" rx="2" ry="2" />
+<text  x="1784.23" y="127.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="885" width="1552.0" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="91.92" y="895.5" >arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (4 faults, 1.97%)</title><rect x="1605.9" y="197" width="35.0" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1608.86" y="207.5" >st..</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 faults, 0.49%)</title><rect x="1781.2" y="229" width="8.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1784.23" y="239.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::internal::Empty&gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;arrow::internal::Empty&gt;::ThenOnComplete&lt;parquet::arrow::RowGroupGenerator::FetchNext (177 faults, 87.19%)</title><rect x="88.9" y="629" width="1552.0" height="15.0" fill="rgb(0,225,147)" rx="2" ry="2" />
+<text  x="91.92" y="639.5" >arrow::Future&lt;arrow::internal::Empty&gt;::WrapResultOnComplete::Callback&lt;arrow::Future&lt;arrow::internal::Empty&gt;::ThenOnComplete&lt;parquet::arrow::RowGroupGenerator::FetchNext</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="677" width="1552.0" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="91.92" y="687.5" >std::unique_ptr&lt;arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>arrow::Status::Status (177 faults, 87.19%)</title><rect x="88.9" y="405" width="1552.0" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="91.92" y="415.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::Page,  (27 faults, 13.30%)</title><rect x="1404.2" y="245" width="236.7" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="1407.19" y="255.5" >std::__shared_ptr&lt;parquet::Page, </text>
+</g>
+<g >
+<title>__invoke&lt;arrow::detail::ContinueFuture&amp;, arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;&amp;, arrow::io::RandomAccessFile::ReadAsync (17 faults, 8.37%)</title><rect x="1640.9" y="869" width="149.1" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1643.94" y="879.5" >__invoke&lt;arrow::det..</text>
+</g>
+<g >
+<title>start_thread (194 faults, 95.57%)</title><rect x="88.9" y="1109" width="1701.1" height="15.0" fill="rgb(0,197,31)" rx="2" ry="2" />
+<text  x="91.92" y="1119.5" >start_thread</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 faults, 0.49%)</title><rect x="1781.2" y="741" width="8.8" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="1784.23" y="751.5" ></text>
+</g>
+<g >
+<title>void arrow::Future&lt;arrow::internal::Empty&gt;::AddCallback&lt;arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Future&lt;arrow::internal::Empty&gt;, true, true&gt;, arrow::Future&lt;arrow::internal::Empty&gt;::WrapStatusyOnComplete::Callback&lt;arrow::detail::MarkNextFinished&lt;arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Future&lt;arrow::internal::Empty&gt;, true, true&gt; &gt; &gt; (1 faults, 0.49%)</title><rect x="1781.2" y="581" width="8.8" height="15.0" fill="rgb(0,220,127)" rx="2" ry="2" />
+<text  x="1784.23" y="591.5" ></text>
+</g>
+<g >
+<title>all (203 faults, 100%)</title><rect x="10.0" y="1157" width="1780.0" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="13.00" y="1167.5" ></text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (1 faults, 0.49%)</title><rect x="1781.2" y="757" width="8.8" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="1784.23" y="767.5" ></text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (2 faults, 0.99%)</title><rect x="1588.3" y="101" width="17.6" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1591.33" y="111.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::FileMetaData&gt;::operator= (1 faults, 0.49%)</title><rect x="1781.2" y="389" width="8.8" height="15.0" fill="rgb(0,199,40)" rx="2" ry="2" />
+<text  x="1784.23" y="399.5" ></text>
+</g>
+<g >
+<title>_M_invoke&lt;0&gt; (194 faults, 95.57%)</title><rect x="88.9" y="1045" width="1701.1" height="15.0" fill="rgb(0,213,99)" rx="2" ry="2" />
+<text  x="91.92" y="1055.5" >_M_invoke&lt;0&gt;</text>
+</g>
+<g >
+<title>ZSTD_decompress (4 faults, 1.97%)</title><rect x="1605.9" y="117" width="35.0" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1608.86" y="127.5" >ZS..</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::FileMetaData,  (1 faults, 0.49%)</title><rect x="1781.2" y="309" width="8.8" height="15.0" fill="rgb(0,234,185)" rx="2" ry="2" />
+<text  x="1784.23" y="319.5" ></text>
+</g>
+<g >
+<title>arrow::io::internal::SharedLockGuard&lt;arrow::io::internal::SharedExclusiveChecker&gt;::~SharedLockGuard (16 faults, 7.88%)</title><rect x="1640.9" y="773" width="140.3" height="15.0" fill="rgb(0,206,69)" rx="2" ry="2" />
+<text  x="1643.94" y="783.5" >arrow::io::intern..</text>
+</g>
+<g >
+<title>arrow::Result&lt;std::unique_ptr&lt;arrow::ResizableBuffer, std::default_delete&lt;arrow::ResizableBuffer&gt; &gt; &gt;::ok (1 faults, 0.49%)</title><rect x="1772.5" y="741" width="8.7" height="15.0" fill="rgb(0,228,162)" rx="2" ry="2" />
+<text  x="1775.46" y="751.5" ></text>
+</g>
+<g >
+<title>std::__shared_count&lt; (1 faults, 0.49%)</title><rect x="1781.2" y="421" width="8.8" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1784.23" y="431.5" ></text>
+</g>
+<g >
+<title>parquet::FileMetaData::FileMetaDataImpl::FileMetaDataImpl (1 faults, 0.49%)</title><rect x="1781.2" y="213" width="8.8" height="15.0" fill="rgb(0,237,201)" rx="2" ry="2" />
+<text  x="1784.23" y="223.5" ></text>
+</g>
+<g >
+<title>clone3 (194 faults, 95.57%)</title><rect x="88.9" y="1125" width="1701.1" height="15.0" fill="rgb(0,201,49)" rx="2" ry="2" />
+<text  x="91.92" y="1135.5" >clone3</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (177 faults, 87.19%)</title><rect x="88.9" y="901" width="1552.0" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="91.92" y="911.5" >arrow::ConcreteFutureImpl::RunOrScheduleCallback</text>
+</g>
+<g >
+<title>OptionalParallelForAsync&lt;parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups (177 faults, 87.19%)</title><rect x="88.9" y="437" width="1552.0" height="15.0" fill="rgb(0,196,25)" rx="2" ry="2" />
+<text  x="91.92" y="447.5" >OptionalParallelForAsync&lt;parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups</text>
+</g>
+<g >
+<title>_int_malloc (1 faults, 0.49%)</title><rect x="1781.2" y="37" width="8.8" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="1784.23" y="47.5" ></text>
+</g>
+<g >
+<title>operator (177 faults, 87.19%)</title><rect x="88.9" y="421" width="1552.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="91.92" y="431.5" >operator</text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::internal::Empty&gt;::ThenOnComplete&lt;parquet::arrow::RowGroupGenerator::FetchNext (177 faults, 87.19%)</title><rect x="88.9" y="613" width="1552.0" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="91.92" y="623.5" >arrow::Future&lt;arrow::internal::Empty&gt;::ThenOnComplete&lt;parquet::arrow::RowGroupGenerator::FetchNext</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (4 faults, 1.97%)</title><rect x="1605.9" y="85" width="35.0" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1608.86" y="95.5" >[l..</text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (1 faults, 0.49%)</title><rect x="1781.2" y="725" width="8.8" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="1784.23" y="735.5" ></text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (194 faults, 95.57%)</title><rect x="88.9" y="949" width="1701.1" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="91.92" y="959.5" >std::unique_ptr&lt;arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (177 faults, 87.19%)</title><rect x="88.9" y="709" width="1552.0" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="91.92" y="719.5" >arrow::ConcreteFutureImpl::RunOrScheduleCallback</text>
+</g>
+<g >
+<title>arrow::Result&lt;long&gt;::ok (15 faults, 7.39%)</title><rect x="1640.9" y="741" width="131.6" height="15.0" fill="rgb(0,199,40)" rx="2" ry="2" />
+<text  x="1643.94" y="751.5" >arrow::Result&lt;lo..</text>
+</g>
+<g >
+<title>[libzstd.so.1.5.5] (9 faults, 4.43%)</title><rect x="10.0" y="1125" width="78.9" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="13.00" y="1135.5" >[libzstd...</text>
+</g>
+<g >
+<title>arrow::io::ReadableFile::ReadableFileImpl::ReadBufferAt (16 faults, 7.88%)</title><rect x="1640.9" y="757" width="140.3" height="15.0" fill="rgb(0,220,128)" rx="2" ry="2" />
+<text  x="1643.94" y="767.5" >arrow::io::Readab..</text>
+</g>
+<g >
+<title>__libc_pread64 (15 faults, 7.39%)</title><rect x="1640.9" y="645" width="131.6" height="15.0" fill="rgb(0,239,206)" rx="2" ry="2" />
+<text  x="1643.94" y="655.5" >__libc_pread64</text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::FileMetaData,  (1 faults, 0.49%)</title><rect x="1781.2" y="357" width="8.8" height="15.0" fill="rgb(0,234,185)" rx="2" ry="2" />
+<text  x="1784.23" y="367.5" ></text>
+</g>
+<g >
+<title>operator (194 faults, 95.57%)</title><rect x="88.9" y="997" width="1701.1" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="91.92" y="1007.5" >operator</text>
+</g>
+<g >
+<title>parquet::arrow::ColumnReaderImpl::NextBatch (177 faults, 87.19%)</title><rect x="88.9" y="373" width="1552.0" height="15.0" fill="rgb(0,238,201)" rx="2" ry="2" />
+<text  x="91.92" y="383.5" >parquet::arrow::ColumnReaderImpl::NextBatch</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 faults, 0.49%)</title><rect x="1781.2" y="565" width="8.8" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1784.23" y="575.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::MarkFinished (17 faults, 8.37%)</title><rect x="1640.9" y="821" width="149.1" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="1643.94" y="831.5" >arrow::Future&lt;std::..</text>
+</g>
+<g >
+<title>operator new (1 faults, 0.49%)</title><rect x="1781.2" y="69" width="8.8" height="15.0" fill="rgb(0,201,47)" rx="2" ry="2" />
+<text  x="1784.23" y="79.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 faults, 0.49%)</title><rect x="1781.2" y="661" width="8.8" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1784.23" y="671.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="693" width="1552.0" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="91.92" y="703.5" >arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed (177 faults, 87.19%)</title><rect x="88.9" y="741" width="1552.0" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="91.92" y="751.5" >arrow::ConcreteFutureImpl::DoMarkFinishedOrFailed</text>
+</g>
+<g >
+<title>parquet::FileMetaData::Make (1 faults, 0.49%)</title><rect x="1781.2" y="341" width="8.8" height="15.0" fill="rgb(0,209,83)" rx="2" ry="2" />
+<text  x="1784.23" y="351.5" ></text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="837" width="1552.0" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="91.92" y="847.5" >arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>generic_file_read_iter (15 faults, 7.39%)</title><rect x="1640.9" y="533" width="131.6" height="15.0" fill="rgb(0,207,71)" rx="2" ry="2" />
+<text  x="1643.94" y="543.5" >generic_file_rea..</text>
+</g>
+<g >
+<title>parquet::SerializedFile::ParseMaybeEncryptedMetaDataAsync (1 faults, 0.49%)</title><rect x="1781.2" y="485" width="8.8" height="15.0" fill="rgb(0,238,205)" rx="2" ry="2" />
+<text  x="1784.23" y="495.5" ></text>
+</g>
+<g >
+<title>malloc (2 faults, 0.99%)</title><rect x="1588.3" y="85" width="17.6" height="15.0" fill="rgb(0,215,108)" rx="2" ry="2" />
+<text  x="1591.33" y="95.5" ></text>
+</g>
+<g >
+<title>parquet::(anonymous namespace)::ColumnReaderImplBase&lt;parquet::PhysicalType&lt; (177 faults, 87.19%)</title><rect x="88.9" y="293" width="1552.0" height="15.0" fill="rgb(0,239,208)" rx="2" ry="2" />
+<text  x="91.92" y="303.5" >parquet::(anonymous namespace)::ColumnReaderImplBase&lt;parquet::PhysicalType&lt;</text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::Destroy (1 faults, 0.49%)</title><rect x="1781.2" y="789" width="8.8" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1784.23" y="799.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (23 faults, 11.33%)</title><rect x="1404.2" y="149" width="201.7" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1407.19" y="159.5" >arrow::Status::Status</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (1 faults, 0.49%)</title><rect x="1781.2" y="677" width="8.8" height="15.0" fill="rgb(0,203,55)" rx="2" ry="2" />
+<text  x="1784.23" y="687.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;arrow::internal::Empty&gt;::~Result (177 faults, 87.19%)</title><rect x="88.9" y="757" width="1552.0" height="15.0" fill="rgb(0,206,69)" rx="2" ry="2" />
+<text  x="91.92" y="767.5" >arrow::Result&lt;arrow::internal::Empty&gt;::~Result</text>
+</g>
+<g >
+<title>__invoke_impl&lt;void, arrow::detail::ContinueFuture&amp;, arrow::Future&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;&amp;, arrow::io::RandomAccessFile::ReadAsync (17 faults, 8.37%)</title><rect x="1640.9" y="853" width="149.1" height="15.0" fill="rgb(0,234,186)" rx="2" ry="2" />
+<text  x="1643.94" y="863.5" >__invoke_impl&lt;void,..</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups (177 faults, 87.19%)</title><rect x="88.9" y="453" width="1552.0" height="15.0" fill="rgb(0,199,38)" rx="2" ry="2" />
+<text  x="91.92" y="463.5" >parquet::arrow::(anonymous namespace)::FileReaderImpl::DecodeRowGroups</text>
+</g>
+<g >
+<title>__memset_avx512_unaligned_erms (1 faults, 0.49%)</title><rect x="1772.5" y="693" width="8.7" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1775.46" y="703.5" ></text>
+</g>
+<g >
+<title>__memmove_avx512_unaligned_erms (150 faults, 73.89%)</title><rect x="88.9" y="261" width="1315.3" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="91.92" y="271.5" >__memmove_avx512_unaligned_erms</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;parquet::format::SchemaElement, std::allocator&lt;parquet::format::SchemaElement&gt; &gt;::_M_allocate (1 faults, 0.49%)</title><rect x="1781.2" y="133" width="8.8" height="15.0" fill="rgb(0,211,88)" rx="2" ry="2" />
+<text  x="1784.23" y="143.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (1 faults, 0.49%)</title><rect x="1781.2" y="517" width="8.8" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1784.23" y="527.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (177 faults, 87.19%)</title><rect x="88.9" y="469" width="1552.0" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="91.92" y="479.5" >arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; </text>
+</g>
+<g >
+<title>arrow::ConcreteFutureImpl::RunOrScheduleCallback (177 faults, 87.19%)</title><rect x="88.9" y="725" width="1552.0" height="15.0" fill="rgb(0,235,189)" rx="2" ry="2" />
+<text  x="91.92" y="735.5" >arrow::ConcreteFutureImpl::RunOrScheduleCallback</text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (1 faults, 0.49%)</title><rect x="1781.2" y="533" width="8.8" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1784.23" y="543.5" ></text>
+</g>
+<g >
+<title>arrow::util::internal::(anonymous namespace)::ZSTDCodec::Decompress (4 faults, 1.97%)</title><rect x="1605.9" y="133" width="35.0" height="15.0" fill="rgb(0,210,86)" rx="2" ry="2" />
+<text  x="1608.86" y="143.5" >ar..</text>
+</g>
+<g >
+<title>entry_SYSCALL_64_after_hwframe (15 faults, 7.39%)</title><rect x="1640.9" y="629" width="131.6" height="15.0" fill="rgb(0,203,58)" rx="2" ry="2" />
+<text  x="1643.94" y="639.5" >entry_SYSCALL_64..</text>
+</g>
+<g >
+<title>void parquet::ThriftDeserializer::DeserializeUnencryptedMessage&lt;parquet::format::FileMetaData&gt; (1 faults, 0.49%)</title><rect x="1781.2" y="197" width="8.8" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1784.23" y="207.5" ></text>
+</g>
+<g >
+<title>arrow::Future&lt;arrow::internal::Empty&gt;::WrapStatusyOnComplete::Callback&lt;arrow::internal::Executor::DoTransfer&lt;arrow::internal::Empty, arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Status&gt; (177 faults, 87.19%)</title><rect x="88.9" y="821" width="1552.0" height="15.0" fill="rgb(0,231,174)" rx="2" ry="2" />
+<text  x="91.92" y="831.5" >arrow::Future&lt;arrow::internal::Empty&gt;::WrapStatusyOnComplete::Callback&lt;arrow::internal::Executor::DoTransfer&lt;arrow::internal::Empty, arrow::Future&lt;arrow::internal::Empty&gt;, arrow::Status&gt;</text>
+</g>
+<g >
+<title>parquet::arrow::(anonymous namespace)::LeafReader::LoadBatch (177 faults, 87.19%)</title><rect x="88.9" y="341" width="1552.0" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="91.92" y="351.5" >parquet::arrow::(anonymous namespace)::LeafReader::LoadBatch</text>
+</g>
+<g >
+<title>std::__new_allocator&lt;parquet::format::SchemaElement&gt;::allocate (1 faults, 0.49%)</title><rect x="1781.2" y="85" width="8.8" height="15.0" fill="rgb(0,227,157)" rx="2" ry="2" />
+<text  x="1784.23" y="95.5" ></text>
+</g>
+<g >
+<title>bench (203 faults, 100.00%)</title><rect x="10.0" y="1141" width="1780.0" height="15.0" fill="rgb(0,191,4)" rx="2" ry="2" />
+<text  x="13.00" y="1151.5" >bench</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (194 faults, 95.57%)</title><rect x="88.9" y="917" width="1701.1" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="91.92" y="927.5" >arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>unsigned int parquet::format::FileMetaData::read&lt;apache::thrift::protocol::TCompactProtocolT&lt;apache::thrift::transport::TMemoryBuffer&gt; &gt; (1 faults, 0.49%)</title><rect x="1781.2" y="181" width="8.8" height="15.0" fill="rgb(0,232,179)" rx="2" ry="2" />
+<text  x="1784.23" y="191.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::FileMetaData,  (1 faults, 0.49%)</title><rect x="1781.2" y="373" width="8.8" height="15.0" fill="rgb(0,234,185)" rx="2" ry="2" />
+<text  x="1784.23" y="383.5" ></text>
+</g>
+<g >
+<title>arrow::Status::Status (4 faults, 1.97%)</title><rect x="1605.9" y="149" width="35.0" height="15.0" fill="rgb(0,194,17)" rx="2" ry="2" />
+<text  x="1608.86" y="159.5" >ar..</text>
+</g>
+<g >
+<title>ext4_file_read_iter (15 faults, 7.39%)</title><rect x="1640.9" y="549" width="131.6" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1643.94" y="559.5" >ext4_file_read_i..</text>
+</g>
+<g >
+<title>std::enable_if&lt;arrow::detail::is_future&lt;arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt;  (177 faults, 87.19%)</title><rect x="88.9" y="581" width="1552.0" height="15.0" fill="rgb(0,232,177)" rx="2" ry="2" />
+<text  x="91.92" y="591.5" >std::enable_if&lt;arrow::detail::is_future&lt;arrow::Future&lt;std::function&lt;arrow::Future&lt;std::shared_ptr&lt;arrow::RecordBatch&gt; &gt; </text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;parquet::Page,  (27 faults, 13.30%)</title><rect x="1404.2" y="261" width="236.7" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="1407.19" y="271.5" >std::__shared_ptr&lt;parquet::Page, </text>
+</g>
+<g >
+<title>__invoke&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked (194 faults, 95.57%)</title><rect x="88.9" y="1029" width="1701.1" height="15.0" fill="rgb(0,214,103)" rx="2" ry="2" />
+<text  x="91.92" y="1039.5" >__invoke&lt;arrow::internal::ThreadPool::LaunchWorkersUnlocked</text>
+</g>
+<g >
+<title>~shared_ptr (177 faults, 87.19%)</title><rect x="88.9" y="549" width="1552.0" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="91.92" y="559.5" >~shared_ptr</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (4 faults, 1.97%)</title><rect x="1605.9" y="181" width="35.0" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="1608.86" y="191.5" >st..</text>
+</g>
+<g >
+<title>parquet::FileMetaData::FileMetaData (1 faults, 0.49%)</title><rect x="1781.2" y="293" width="8.8" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1784.23" y="303.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::InternalFileDecryptor&gt;::~shared_ptr (1 faults, 0.49%)</title><rect x="1781.2" y="453" width="8.8" height="15.0" fill="rgb(0,226,152)" rx="2" ry="2" />
+<text  x="1784.23" y="463.5" ></text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (194 faults, 95.57%)</title><rect x="88.9" y="933" width="1701.1" height="15.0" fill="rgb(0,203,55)" rx="2" ry="2" />
+<text  x="91.92" y="943.5" >std::default_delete&lt;arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>~__shared_ptr (177 faults, 87.19%)</title><rect x="88.9" y="533" width="1552.0" height="15.0" fill="rgb(0,208,75)" rx="2" ry="2" />
+<text  x="91.92" y="543.5" >~__shared_ptr</text>
+</g>
+<g >
+<title>arrow::internal::FnOnce&lt;void  (1 faults, 0.49%)</title><rect x="1781.2" y="709" width="8.8" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1784.23" y="719.5" ></text>
+</g>
+<g >
+<title>std::__shared_ptr&lt;arrow::Buffer,  (23 faults, 11.33%)</title><rect x="1404.2" y="181" width="201.7" height="15.0" fill="rgb(0,232,178)" rx="2" ry="2" />
+<text  x="1407.19" y="191.5" >std::__shared_ptr&lt;arrow::B..</text>
+</g>
+<g >
+<title>ZSTD_decompress (23 faults, 11.33%)</title><rect x="1404.2" y="117" width="201.7" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="1407.19" y="127.5" >ZSTD_decompress</text>
+</g>
+<g >
+<title>std::__shared_count&lt; (177 faults, 87.19%)</title><rect x="88.9" y="517" width="1552.0" height="15.0" fill="rgb(0,233,183)" rx="2" ry="2" />
+<text  x="91.92" y="527.5" >std::__shared_count&lt;</text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;parquet::SerializedFile::ParseMetaDataAsync (1 faults, 0.49%)</title><rect x="1781.2" y="613" width="8.8" height="15.0" fill="rgb(0,224,145)" rx="2" ry="2" />
+<text  x="1784.23" y="623.5" ></text>
+</g>
+<g >
+<title>arrow::Result&lt;std::shared_ptr&lt;arrow::Buffer&gt; &gt;::Result&lt;std::shared_ptr&lt;arrow::Buffer&gt;, void&gt; (16 faults, 7.88%)</title><rect x="1640.9" y="805" width="140.3" height="15.0" fill="rgb(0,234,188)" rx="2" ry="2" />
+<text  x="1643.94" y="815.5" >arrow::Result&lt;std..</text>
+</g>
+<g >
+<title>std::default_delete&lt;arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="853" width="1552.0" height="15.0" fill="rgb(0,203,55)" rx="2" ry="2" />
+<text  x="91.92" y="863.5" >std::default_delete&lt;arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>arrow::Status::ok (1 faults, 0.49%)</title><rect x="1781.2" y="773" width="8.8" height="15.0" fill="rgb(0,196,26)" rx="2" ry="2" />
+<text  x="1784.23" y="783.5" ></text>
+</g>
+<g >
+<title>void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;parquet::arrow::RowGroupGenerator::FetchNext (177 faults, 87.19%)</title><rect x="88.9" y="597" width="1552.0" height="15.0" fill="rgb(0,207,72)" rx="2" ry="2" />
+<text  x="91.92" y="607.5" >void arrow::detail::ContinueFuture::IgnoringArgsIf&lt;parquet::arrow::RowGroupGenerator::FetchNext</text>
+</g>
+<g >
+<title>std::vector&lt;parquet::format::SchemaElement, std::allocator&lt;parquet::format::SchemaElement&gt; &gt;::_M_default_append (1 faults, 0.49%)</title><rect x="1781.2" y="149" width="8.8" height="15.0" fill="rgb(0,210,86)" rx="2" ry="2" />
+<text  x="1784.23" y="159.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;parquet::FileDecryptionProperties&gt;::~shared_ptr (1 faults, 0.49%)</title><rect x="1781.2" y="261" width="8.8" height="15.0" fill="rgb(0,223,140)" rx="2" ry="2" />
+<text  x="1784.23" y="271.5" ></text>
+</g>
+<g >
+<title>parquet::SerializedFile::ParseMetaDataAsync (1 faults, 0.49%)</title><rect x="1781.2" y="549" width="8.8" height="15.0" fill="rgb(0,215,106)" rx="2" ry="2" />
+<text  x="1784.23" y="559.5" ></text>
+</g>
+<g >
+<title>arrow::AllocateResizableBuffer (1 faults, 0.49%)</title><rect x="1772.5" y="709" width="8.7" height="15.0" fill="rgb(0,223,141)" rx="2" ry="2" />
+<text  x="1775.46" y="719.5" ></text>
+</g>
+<g >
+<title>std::shared_ptr&lt;arrow::Buffer&gt;::~shared_ptr (4 faults, 1.97%)</title><rect x="1605.9" y="213" width="35.0" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="1608.86" y="223.5" >st..</text>
+</g>
+<g >
+<title>arrow::io::internal::RandomAccessFileConcurrencyWrapper&lt;arrow::io::ReadableFile&gt;::ReadAt (16 faults, 7.88%)</title><rect x="1640.9" y="789" width="140.3" height="15.0" fill="rgb(0,196,27)" rx="2" ry="2" />
+<text  x="1643.94" y="799.5" >arrow::io::intern..</text>
+</g>
+<g >
+<title>parquet::arrow::RowGroupGenerator::FetchNext (177 faults, 87.19%)</title><rect x="88.9" y="565" width="1552.0" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="91.92" y="575.5" >parquet::arrow::RowGroupGenerator::FetchNext</text>
+</g>
+<g >
+<title>__invoke_impl&lt;void, arrow::internal::ThreadPool::LaunchWorkersUnlocked (194 faults, 95.57%)</title><rect x="88.9" y="1013" width="1701.1" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="91.92" y="1023.5" >__invoke_impl&lt;void, arrow::internal::ThreadPool::LaunchWorkersUnlocked</text>
+</g>
+<g >
+<title>std::unique_ptr&lt;arrow::internal::FnOnce&lt;void  (177 faults, 87.19%)</title><rect x="88.9" y="869" width="1552.0" height="15.0" fill="rgb(0,198,33)" rx="2" ry="2" />
+<text  x="91.92" y="879.5" >std::unique_ptr&lt;arrow::internal::FnOnce&lt;void </text>
+</g>
+<g >
+<title>HasNextInternal (177 faults, 87.19%)</title><rect x="88.9" y="309" width="1552.0" height="15.0" fill="rgb(0,227,158)" rx="2" ry="2" />
+<text  x="91.92" y="319.5" >HasNextInternal</text>
+</g>
+</g>
+</svg>

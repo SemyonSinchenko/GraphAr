@@ -1,0 +1,4 @@
+startup,1798221788070
+arrow_pool,mimalloc,bytes_allocated,27427936080,allocations,73763,max_memory,50893504
+run,0,36402353,100000000,1
+peak_kb,4819688

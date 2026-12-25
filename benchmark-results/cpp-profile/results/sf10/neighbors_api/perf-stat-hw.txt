@@ -1,0 +1,21 @@
+# started on Fri Dec 25 18:14:43 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench neighbors_api':
+
+        8358429283      cycles                                                                
+       27876643653      instructions                                                          
+        2960187216      branches                                                              
+          10393956      branch-misses                                                         
+                 0      cache-references                                                      
+                 0      cache-misses                                                          
+          29153406      L1-dcache-load-misses                                                 
+   <not supported>      LLC-load-misses                                                       
+            290768      dTLB-load-misses                                                      
+
+       2.456505994 seconds time elapsed
+
+       2.199787000 seconds user
+       0.157046000 seconds sys
+
+

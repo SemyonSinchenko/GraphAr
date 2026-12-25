@@ -1,0 +1,18 @@
+# started on Fri Dec 25 18:00:24 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench write_edges':
+
+          69729.19 msec task-clock                                                            
+              6977      context-switches                                                      
+                 4      cpu-migrations                                                        
+           1945450      page-faults                                                           
+                 0      major-faults                                                          
+           1945450      minor-faults                                                          
+
+      81.937761388 seconds time elapsed
+
+      65.623161000 seconds user
+       4.183613000 seconds sys
+
+

@@ -1,0 +1,21 @@
+# started on Fri Dec 25 17:45:59 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench read_edges':
+
+       14448519360      cycles                                                                
+       43088353200      instructions                                                          
+        5339655676      branches                                                              
+          66712638      branch-misses                                                         
+                 0      cache-references                                                      
+                 0      cache-misses                                                          
+         113224222      L1-dcache-load-misses                                                 
+   <not supported>      LLC-load-misses                                                       
+           1133075      dTLB-load-misses                                                      
+
+       4.299779393 seconds time elapsed
+
+       3.751902000 seconds user
+       0.367652000 seconds sys
+
+

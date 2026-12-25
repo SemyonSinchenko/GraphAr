@@ -1,0 +1,7 @@
+Events disabled
+mark,start,3106.388917,rss_kb,350480,hwm_kb,518796
+Events enabled
+mark,stop,3109.627573,rss_kb,367624,hwm_kb,518796
+Events disabled
+[ perf record: Woken up 11 times to write data ]
+[ perf record: Captured and wrote 1.815 MB /home/ubuntu/results/sf10/write_vertices/perf.data (6965 samples) ]

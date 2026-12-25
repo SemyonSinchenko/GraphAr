@@ -1,0 +1,91 @@
+heaptrack output will be written to "/home/ubuntu/results/sf1/count/heaptrack.system.zst"
+starting application, this might take some time...
+startup,1798221314609
+mark,start,2993.354078,rss_kb,23840,hwm_kb,23840
+mark,stop,2993.378799,rss_kb,23848,hwm_kb,23852
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.378924,rss_kb,23852,hwm_kb,23856
+mark,stop,2993.396012,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.396060,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.406830,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.406852,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.420382,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.420427,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.434952,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.434995,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.450481,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.450526,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.462912,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.462958,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.476429,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.476472,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.488771,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.488815,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.502950,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.503025,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.516708,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.516751,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.529024,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.529068,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.543277,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.543321,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.557193,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.557239,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.568639,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.568684,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.584117,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.584160,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.597899,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.597951,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.611460,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.611504,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.627053,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+mark,start,2993.627098,rss_kb,23860,hwm_kb,23860
+mark,stop,2993.639491,rss_kb,23860,hwm_kb,23860
+arrow_pool,system,bytes_allocated,0,allocations,0,max_memory,1216
+run,0,24577,100,1
+run,0,17045,100,1
+run,0,10749,100,1
+run,0,13505,100,1
+run,0,14497,100,1
+run,0,15446,100,1
+run,0,12360,100,1
+run,0,13447,100,1
+run,0,12276,100,1
+run,0,12947,100,1
+run,0,13654,100,1
+run,0,12246,100,1
+run,0,14182,100,1
+run,0,13845,100,1
+run,0,11376,100,1
+run,0,15406,100,1
+run,0,13714,100,1
+run,0,13481,100,1
+run,0,15524,100,1
+run,0,12367,100,1
+peak_kb,23736
+heaptrack stats:
+	allocations:          	708883
+	leaked allocations:   	1093
+	temporary allocations:	1665
+Heaptrack finished! Now run the following to investigate the data:
+
+  heaptrack --analyze "/home/ubuntu/results/sf1/count/heaptrack.system.zst"

@@ -1,0 +1,18 @@
+# started on Fri Dec 25 18:11:20 2026
+
+
+ Performance counter stats for 'taskset -c 0-7 /opt/graphar-prof/bin/bench csr':
+
+           5966.70 msec task-clock                                                            
+              3702      context-switches                                                      
+                 0      cpu-migrations                                                        
+            440635      page-faults                                                           
+                 0      major-faults                                                          
+            440635      minor-faults                                                          
+
+       6.275972437 seconds time elapsed
+
+       5.082258000 seconds user
+       0.900653000 seconds sys
+
+

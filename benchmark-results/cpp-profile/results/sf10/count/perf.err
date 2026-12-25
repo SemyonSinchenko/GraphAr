@@ -1,0 +1,123 @@
+Events disabled
+mark,start,4238.018735,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.077705,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.086684,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.130651,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.141312,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.186282,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.193720,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.236944,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.247955,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.293433,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.304143,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.348585,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.358245,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.403411,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.413157,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.458524,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.468043,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.512758,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.523335,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.568821,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.579221,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.624360,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.635034,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.680390,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.688953,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.734263,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.743985,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.786965,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.796104,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.841415,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.851543,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.896898,rss_kb,20420,hwm_kb,20420
+Events disabled
+mark,start,4238.904627,rss_kb,20420,hwm_kb,20420
+Events enabled
+mark,stop,4238.949041,rss_kb,20420,hwm_kb,20424
+Events disabled
+mark,start,4238.958377,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.002421,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.013143,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.055973,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.066339,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.111935,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.120878,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.165261,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.173919,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.217820,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.228459,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.274454,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.283859,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.329714,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.339277,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.383743,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.394423,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.439779,rss_kb,20424,hwm_kb,20424
+Events disabled
+mark,start,4239.449225,rss_kb,20424,hwm_kb,20424
+Events enabled
+mark,stop,4239.496178,rss_kb,20428,hwm_kb,20428
+Events disabled
+mark,start,4239.505831,rss_kb,20428,hwm_kb,20428
+Events enabled
+mark,stop,4239.551402,rss_kb,20428,hwm_kb,20428
+Events disabled
+mark,start,4239.560442,rss_kb,20428,hwm_kb,20428
+Events enabled
+mark,stop,4239.605342,rss_kb,20428,hwm_kb,20428
+Events disabled
+mark,start,4239.615563,rss_kb,20428,hwm_kb,20428
+Events enabled
+mark,stop,4239.661251,rss_kb,20428,hwm_kb,20428
+Events disabled
+[ perf record: Woken up 63 times to write data ]
+[ perf record: Captured and wrote 0.641 MB /home/ubuntu/results/sf10/count/perf.data (3267 samples) ]

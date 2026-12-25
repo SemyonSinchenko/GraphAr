@@ -1,0 +1,1586 @@
+<?xml version="1.0" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg version="1.1" width="1800" height="710" onload="init(evt)" viewBox="0 0 1800 710" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+<!-- Flame graph stack visualization. See https://github.com/brendangregg/FlameGraph for latest version, and http://www.brendangregg.com/flamegraphs.html for examples. -->
+<!-- NOTES:  -->
+<defs>
+	<linearGradient id="background" y1="0" y2="1" x1="0" x2="0" >
+		<stop stop-color="#eef2ee" offset="5%" />
+		<stop stop-color="#e0ffe0" offset="95%" />
+	</linearGradient>
+</defs>
+<style type="text/css">
+	text { font-family:Verdana; font-size:12px; fill:rgb(0,0,0); }
+	#search, #ignorecase { opacity:0.1; cursor:pointer; }
+	#search:hover, #search.show, #ignorecase:hover, #ignorecase.show { opacity:1; }
+	#subtitle { text-anchor:middle; font-color:rgb(160,160,160); }
+	#title { text-anchor:middle; font-size:17px}
+	#unzoom { cursor:pointer; }
+	#frames > *:hover { stroke:black; stroke-width:0.5; cursor:pointer; }
+	.hide { display:none; }
+	.parent { opacity:0.5; }
+</style>
+<script type="text/ecmascript">
+<![CDATA[
+	"use strict";
+	var details, searchbtn, unzoombtn, matchedtxt, svg, searching, currentSearchTerm, ignorecase, ignorecaseBtn;
+	function init(evt) {
+		details = document.getElementById("details").firstChild;
+		searchbtn = document.getElementById("search");
+		ignorecaseBtn = document.getElementById("ignorecase");
+		unzoombtn = document.getElementById("unzoom");
+		matchedtxt = document.getElementById("matched");
+		svg = document.getElementsByTagName("svg")[0];
+		searching = 0;
+		currentSearchTerm = null;
+
+		// use GET parameters to restore a flamegraphs state.
+		var params = get_params();
+		if (params.x && params.y)
+			zoom(find_group(document.querySelector('[x="' + params.x + '"][y="' + params.y + '"]')));
+                if (params.s) search(params.s);
+	}
+
+	// event listeners
+	window.addEventListener("click", function(e) {
+		var target = find_group(e.target);
+		if (target) {
+			if (target.nodeName == "a") {
+				if (e.ctrlKey === false) return;
+				e.preventDefault();
+			}
+			if (target.classList.contains("parent")) unzoom(true);
+			zoom(target);
+			if (!document.querySelector('.parent')) {
+				// we have basically done a clearzoom so clear the url
+				var params = get_params();
+				if (params.x) delete params.x;
+				if (params.y) delete params.y;
+				history.replaceState(null, null, parse_params(params));
+				unzoombtn.classList.add("hide");
+				return;
+			}
+
+			// set parameters for zoom state
+			var el = target.querySelector("rect");
+			if (el && el.attributes && el.attributes.y && el.attributes._orig_x) {
+				var params = get_params()
+				params.x = el.attributes._orig_x.value;
+				params.y = el.attributes.y.value;
+				history.replaceState(null, null, parse_params(params));
+			}
+		}
+		else if (e.target.id == "unzoom") clearzoom();
+		else if (e.target.id == "search") search_prompt();
+		else if (e.target.id == "ignorecase") toggle_ignorecase();
+	}, false)
+
+	// mouse-over for info
+	// show
+	window.addEventListener("mouseover", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = "Function: " + g_to_text(target);
+	}, false)
+
+	// clear
+	window.addEventListener("mouseout", function(e) {
+		var target = find_group(e.target);
+		if (target) details.nodeValue = ' ';
+	}, false)
+
+	// ctrl-F for search
+	// ctrl-I to toggle case-sensitive search
+	window.addEventListener("keydown",function (e) {
+		if (e.keyCode === 114 || (e.ctrlKey && e.keyCode === 70)) {
+			e.preventDefault();
+			search_prompt();
+		}
+		else if (e.ctrlKey && e.keyCode === 73) {
+			e.preventDefault();
+			toggle_ignorecase();
+		}
+	}, false)
+
+	// functions
+	function get_params() {
+		var params = {};
+		var paramsarr = window.location.search.substr(1).split('&');
+		for (var i = 0; i < paramsarr.length; ++i) {
+			var tmp = paramsarr[i].split("=");
+			if (!tmp[0] || !tmp[1]) continue;
+			params[tmp[0]]  = decodeURIComponent(tmp[1]);
+		}
+		return params;
+	}
+	function parse_params(params) {
+		var uri = "?";
+		for (var key in params) {
+			uri += key + '=' + encodeURIComponent(params[key]) + '&';
+		}
+		if (uri.slice(-1) == "&")
+			uri = uri.substring(0, uri.length - 1);
+		if (uri == '?')
+			uri = window.location.href.split('?')[0];
+		return uri;
+	}
+	function find_child(node, selector) {
+		var children = node.querySelectorAll(selector);
+		if (children.length) return children[0];
+	}
+	function find_group(node) {
+		var parent = node.parentElement;
+		if (!parent) return;
+		if (parent.id == "frames") return node;
+		return find_group(parent);
+	}
+	function orig_save(e, attr, val) {
+		if (e.attributes["_orig_" + attr] != undefined) return;
+		if (e.attributes[attr] == undefined) return;
+		if (val == undefined) val = e.attributes[attr].value;
+		e.setAttribute("_orig_" + attr, val);
+	}
+	function orig_load(e, attr) {
+		if (e.attributes["_orig_"+attr] == undefined) return;
+		e.attributes[attr].value = e.attributes["_orig_" + attr].value;
+		e.removeAttribute("_orig_"+attr);
+	}
+	function g_to_text(e) {
+		var text = find_child(e, "title").firstChild.nodeValue;
+		return (text)
+	}
+	function g_to_func(e) {
+		var func = g_to_text(e);
+		// if there's any manipulation we want to do to the function
+		// name before it's searched, do it here before returning.
+		return (func);
+	}
+	function update_text(e) {
+		var r = find_child(e, "rect");
+		var t = find_child(e, "text");
+		var w = parseFloat(r.attributes.width.value) -3;
+		var txt = find_child(e, "title").textContent.replace(/\([^(]*\)$/,"");
+		t.attributes.x.value = parseFloat(r.attributes.x.value) + 3;
+
+		// Smaller than this size won't fit anything
+		if (w < 2 * 12 * 0.59) {
+			t.textContent = "";
+			return;
+		}
+
+		t.textContent = txt;
+		var sl = t.getSubStringLength(0, txt.length);
+		// check if only whitespace or if we can fit the entire string into width w
+		if (/^ *$/.test(txt) || sl < w)
+			return;
+
+		// this isn't perfect, but gives a good starting point
+		// and avoids calling getSubStringLength too often
+		var start = Math.floor((w/sl) * txt.length);
+		for (var x = start; x > 0; x = x-2) {
+			if (t.getSubStringLength(0, x + 2) <= w) {
+				t.textContent = txt.substring(0, x) + "..";
+				return;
+			}
+		}
+		t.textContent = "";
+	}
+
+	// zoom
+	function zoom_reset(e) {
+		if (e.attributes != undefined) {
+			orig_load(e, "x");
+			orig_load(e, "width");
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_reset(c[i]);
+		}
+	}
+	function zoom_child(e, x, ratio) {
+		if (e.attributes != undefined) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = (parseFloat(e.attributes.x.value) - x - 10) * ratio + 10;
+				if (e.tagName == "text")
+					e.attributes.x.value = find_child(e.parentNode, "rect[x]").attributes.x.value + 3;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseFloat(e.attributes.width.value) * ratio;
+			}
+		}
+
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_child(c[i], x - 10, ratio);
+		}
+	}
+	function zoom_parent(e) {
+		if (e.attributes) {
+			if (e.attributes.x != undefined) {
+				orig_save(e, "x");
+				e.attributes.x.value = 10;
+			}
+			if (e.attributes.width != undefined) {
+				orig_save(e, "width");
+				e.attributes.width.value = parseInt(svg.width.baseVal.value) - (10 * 2);
+			}
+		}
+		if (e.childNodes == undefined) return;
+		for (var i = 0, c = e.childNodes; i < c.length; i++) {
+			zoom_parent(c[i]);
+		}
+	}
+	function zoom(node) {
+		var attr = find_child(node, "rect").attributes;
+		var width = parseFloat(attr.width.value);
+		var xmin = parseFloat(attr.x.value);
+		var xmax = parseFloat(xmin + width);
+		var ymin = parseFloat(attr.y.value);
+		var ratio = (svg.width.baseVal.value - 2 * 10) / width;
+
+		// XXX: Workaround for JavaScript float issues (fix me)
+		var fudge = 0.0001;
+
+		unzoombtn.classList.remove("hide");
+
+		var el = document.getElementById("frames").children;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var a = find_child(e, "rect").attributes;
+			var ex = parseFloat(a.x.value);
+			var ew = parseFloat(a.width.value);
+			var upstack;
+			// Is it an ancestor
+			if (0 == 0) {
+				upstack = parseFloat(a.y.value) > ymin;
+			} else {
+				upstack = parseFloat(a.y.value) < ymin;
+			}
+			if (upstack) {
+				// Direct ancestor
+				if (ex <= xmin && (ex+ew+fudge) >= xmax) {
+					e.classList.add("parent");
+					zoom_parent(e);
+					update_text(e);
+				}
+				// not in current path
+				else
+					e.classList.add("hide");
+			}
+			// Children maybe
+			else {
+				// no common path
+				if (ex < xmin || ex + fudge >= xmax) {
+					e.classList.add("hide");
+				}
+				else {
+					zoom_child(e, xmin, ratio);
+					update_text(e);
+				}
+			}
+		}
+		search();
+	}
+	function unzoom(dont_update_text) {
+		unzoombtn.classList.add("hide");
+		var el = document.getElementById("frames").children;
+		for(var i = 0; i < el.length; i++) {
+			el[i].classList.remove("parent");
+			el[i].classList.remove("hide");
+			zoom_reset(el[i]);
+			if(!dont_update_text) update_text(el[i]);
+		}
+		search();
+	}
+	function clearzoom() {
+		unzoom();
+
+		// remove zoom state
+		var params = get_params();
+		if (params.x) delete params.x;
+		if (params.y) delete params.y;
+		history.replaceState(null, null, parse_params(params));
+	}
+
+	// search
+	function toggle_ignorecase() {
+		ignorecase = !ignorecase;
+		if (ignorecase) {
+			ignorecaseBtn.classList.add("show");
+		} else {
+			ignorecaseBtn.classList.remove("show");
+		}
+		reset_search();
+		search();
+	}
+	function reset_search() {
+		var el = document.querySelectorAll("#frames rect");
+		for (var i = 0; i < el.length; i++) {
+			orig_load(el[i], "fill")
+		}
+		var params = get_params();
+		delete params.s;
+		history.replaceState(null, null, parse_params(params));
+	}
+	function search_prompt() {
+		if (!searching) {
+			var term = prompt("Enter a search term (regexp " +
+			    "allowed, eg: ^ext4_)"
+			    + (ignorecase ? ", ignoring case" : "")
+			    + "\nPress Ctrl-i to toggle case sensitivity", "");
+			if (term != null) search(term);
+		} else {
+			reset_search();
+			searching = 0;
+			currentSearchTerm = null;
+			searchbtn.classList.remove("show");
+			searchbtn.firstChild.nodeValue = "Search"
+			matchedtxt.classList.add("hide");
+			matchedtxt.firstChild.nodeValue = ""
+		}
+	}
+	function search(term) {
+		if (term) currentSearchTerm = term;
+		if (currentSearchTerm === null) return;
+
+		var re = new RegExp(currentSearchTerm, ignorecase ? 'i' : '');
+		var el = document.getElementById("frames").children;
+		var matches = new Object();
+		var maxwidth = 0;
+		for (var i = 0; i < el.length; i++) {
+			var e = el[i];
+			var func = g_to_func(e);
+			var rect = find_child(e, "rect");
+			if (func == null || rect == null)
+				continue;
+
+			// Save max width. Only works as we have a root frame
+			var w = parseFloat(rect.attributes.width.value);
+			if (w > maxwidth)
+				maxwidth = w;
+
+			if (func.match(re)) {
+				// highlight
+				var x = parseFloat(rect.attributes.x.value);
+				orig_save(rect, "fill");
+				rect.attributes.fill.value = "rgb(230,0,230)";
+
+				// remember matches
+				if (matches[x] == undefined) {
+					matches[x] = w;
+				} else {
+					if (w > matches[x]) {
+						// overwrite with parent
+						matches[x] = w;
+					}
+				}
+				searching = 1;
+			}
+		}
+		if (!searching)
+			return;
+		var params = get_params();
+		params.s = currentSearchTerm;
+		history.replaceState(null, null, parse_params(params));
+
+		searchbtn.classList.add("show");
+		searchbtn.firstChild.nodeValue = "Reset Search";
+
+		// calculate percent matched, excluding vertical overlap
+		var count = 0;
+		var lastx = -1;
+		var lastw = 0;
+		var keys = Array();
+		for (k in matches) {
+			if (matches.hasOwnProperty(k))
+				keys.push(k);
+		}
+		// sort the matched frames by their x location
+		// ascending, then width descending
+		keys.sort(function(a, b){
+			return a - b;
+		});
+		// Step through frames saving only the biggest bottom-up frames
+		// thanks to the sort order. This relies on the tree property
+		// where children are always smaller than their parents.
+		var fudge = 0.0001;	// JavaScript floating point
+		for (var k in keys) {
+			var x = parseFloat(keys[k]);
+			var w = matches[keys[k]];
+			if (x >= lastx + lastw - fudge) {
+				count += w;
+				lastx = x;
+				lastw = w;
+			}
+		}
+		// display matched percent
+		matchedtxt.classList.remove("hide");
+		var pct = 100 * count / maxwidth;
+		if (pct != 100) pct = pct.toFixed(1)
+		matchedtxt.firstChild.nodeValue = "Matched: " + pct + "%";
+	}
+]]>
+</script>
+<rect x="0.0" y="0" width="1800.0" height="710.0" fill="url(#background)"  />
+<text id="title" x="900.00" y="24" >C++ count sf1: heap temporary (system pool)</text>
+<text id="details" x="10.00" y="693" > </text>
+<text id="unzoom" x="10.00" y="24" class="hide">Reset Zoom</text>
+<text id="search" x="1690.00" y="24" >Search</text>
+<text id="ignorecase" x="1774.00" y="24" >ic</text>
+<text id="matched" x="1690.00" y="693" > </text>
+<g id="frames">
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="485" width="262.3" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="950.46" y="495.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::basic_string(std::__cxx11::basic_string&lt;&gt; const&amp;, unsigned long, unsigned long) (basic_string.h) (3 allocs, 0.18%)</title><rect x="1774.0" y="485" width="3.2" height="15.0" fill="rgb(0,196,25)" rx="2" ry="2" />
+<text  x="1777.00" y="495.5" ></text>
+</g>
+<g >
+<title>graphar::parserVersionImpl(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (246 allocs, 14.74%)</title><rect x="947.5" y="517" width="262.3" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="950.46" y="527.5" >graphar::parserVersionImpl(std::__c..</text>
+</g>
+<g >
+<title>measure (bench.cc) (15 allocs, 0.90%)</title><rect x="95.3" y="453" width="16.0" height="15.0" fill="rgb(0,214,101)" rx="2" ry="2" />
+<text  x="98.32" y="463.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="325" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="335.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="261" width="262.3" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="950.46" y="271.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::do_transform(char const*, char const*) const (246 allocs, 14.74%)</title><rect x="393.9" y="37" width="262.4" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="396.94" y="47.5" >std::__cxx11::collate&lt;&gt;::do_transfo..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="293" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="303.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform_primary&lt;&gt;(char const*, char const*) const (regex.h) (246 allocs, 14.74%)</title><rect x="1478.6" y="117" width="262.3" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="1481.58" y="127.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::basic_ifstream&lt;&gt;::basic_ifstream(char const*, std::_Ios_Openmode) (fstream) (40 allocs, 2.40%)</title><rect x="10.0" y="453" width="42.7" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="13.00" y="463.5" >std:..</text>
+</g>
+<g >
+<title>graphar::LoadVertexInfoImpl (graph_info.cc) (525 allocs, 31.46%)</title><rect x="1209.8" y="549" width="559.9" height="15.0" fill="rgb(0,196,29)" rx="2" ry="2" />
+<text  x="1212.82" y="559.5" >graphar::LoadVertexInfoImpl (graph_info.cc)</text>
+</g>
+<g >
+<title>proc_status (bench.cc) (40 allocs, 2.40%)</title><rect x="10.0" y="437" width="42.7" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="13.00" y="447.5" >proc..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_Compiler(char const*, char const*, std::locale const&amp;, std::regex_constants::syntax_option_type) (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="469" width="262.4" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="1219.22" y="479.5" >std::__detail::_Compiler&lt;&gt;::_Compil..</text>
+</g>
+<g >
+<title>Yaml::NodeImp::InitScalar() (Yaml.cpp) (5 allocs, 0.30%)</title><rect x="1764.4" y="469" width="5.3" height="15.0" fill="rgb(0,214,104)" rx="2" ry="2" />
+<text  x="1767.40" y="479.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_Compiler(char const*, char const*, std::locale const&amp;, std::regex_constants::syntax_option_type) (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="501" width="262.4" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="688.10" y="511.5" >std::__detail::_Compiler&lt;&gt;::_Compil..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="117" width="262.3" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="950.46" y="127.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>graphar::LoadEdgeInfoImpl (graph_info.cc) (531 allocs, 31.82%)</title><rect x="118.8" y="549" width="566.3" height="15.0" fill="rgb(0,208,79)" rx="2" ry="2" />
+<text  x="121.78" y="559.5" >graphar::LoadEdgeInfoImpl (graph_info.cc)</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="485" width="262.4" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="688.10" y="495.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="656.3" y="437" width="4.3" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="659.30" y="447.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const::{lambda()#1}::operator()() const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="133" width="262.3" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="950.46" y="143.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_M_append(char const*, unsigned long) (basic_string.tcc) (1 allocs, 0.06%)</title><rect x="113.5" y="501" width="1.0" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="116.45" y="511.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const::{lambda()#1}::operator()() const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="165" width="262.3" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="134.58" y="175.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_regex&lt;&gt;::_M_compile(char const*, char const*, std::regex_constants::syntax_option_type) (regex.h) (492 allocs, 29.48%)</title><rect x="685.1" y="549" width="524.7" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="688.10" y="559.5" >std::__cxx11::basic_regex&lt;&gt;::_M_compile(char const*, char const*, std::r..</text>
+</g>
+<g >
+<title>proc_status (bench.cc) (40 allocs, 2.40%)</title><rect x="52.7" y="437" width="42.6" height="15.0" fill="rgb(0,237,200)" rx="2" ry="2" />
+<text  x="55.66" y="447.5" >proc..</text>
+</g>
+<g >
+<title>Yaml::Parse(Yaml::Node&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;) (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="1787.9" y="565" width="2.1" height="15.0" fill="rgb(0,218,117)" rx="2" ry="2" />
+<text  x="1790.87" y="575.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="181" width="262.3" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1481.58" y="191.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="453" width="262.4" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="396.94" y="463.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (27 allocs, 1.62%)</title><rect x="656.3" y="485" width="28.8" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="659.30" y="495.5" >Ya..</text>
+</g>
+<g >
+<title>std::thread::_Invoker&lt;&gt;::operator() (std_thread.h) (95 allocs, 5.69%)</title><rect x="10.0" y="533" width="101.3" height="15.0" fill="rgb(0,220,128)" rx="2" ry="2" />
+<text  x="13.00" y="543.5" >std::thread:..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_regex&lt;&gt;::basic_regex(char const*, std::regex_constants::syntax_option_type) (regex.h) (492 allocs, 29.48%)</title><rect x="1216.2" y="501" width="524.7" height="15.0" fill="rgb(0,197,30)" rx="2" ry="2" />
+<text  x="1219.22" y="511.5" >std::__cxx11::basic_regex&lt;&gt;::basic_regex(char const*, std::regex_constan..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="373" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="383.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="405" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="415.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform&lt;&gt;(char*, char*) const (regex.h) (246 allocs, 14.74%)</title><rect x="1478.6" y="133" width="262.3" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="1481.58" y="143.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="373" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="383.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::Node::Node(Yaml::Node const&amp;) (Yaml.cpp) (27 allocs, 1.62%)</title><rect x="1740.9" y="517" width="28.8" height="15.0" fill="rgb(0,233,184)" rx="2" ry="2" />
+<text  x="1743.94" y="527.5" >Ya..</text>
+</g>
+<g >
+<title>Yaml::Node::End() (Yaml.cpp) (6 allocs, 0.36%)</title><rect x="118.8" y="533" width="6.4" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="121.78" y="543.5" ></text>
+</g>
+<g >
+<title>Yaml::Parse(Yaml::Node&amp;, std::iostream&amp;) (Yaml.cpp) (7 allocs, 0.42%)</title><rect x="1769.7" y="517" width="7.5" height="15.0" fill="rgb(0,231,175)" rx="2" ry="2" />
+<text  x="1772.74" y="527.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="341" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="351.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h) (15 allocs, 0.90%)</title><rect x="95.3" y="437" width="16.0" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="98.32" y="447.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::do_transform(char const*, char const*) const (246 allocs, 14.74%)</title><rect x="131.6" y="101" width="262.3" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="134.58" y="111.5" >std::__cxx11::collate&lt;&gt;::do_transfo..</text>
+</g>
+<g >
+<title>graphar::parseUserDefineTypesImpl(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (246 allocs, 14.74%)</title><rect x="1216.2" y="485" width="262.4" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="1219.22" y="495.5" >graphar::parseUserDefineTypesImpl(s..</text>
+</g>
+<g >
+<title>Yaml::Node::Node(Yaml::Node const&amp;) (Yaml.cpp) (10 allocs, 0.60%)</title><rect x="1777.2" y="549" width="10.7" height="15.0" fill="rgb(0,233,184)" rx="2" ry="2" />
+<text  x="1780.20" y="559.5" ></text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (27 allocs, 1.62%)</title><rect x="1740.9" y="485" width="28.8" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1743.94" y="495.5" >Ya..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_ready() (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="947.5" y="85" width="262.3" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="950.46" y="95.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>graphar::GraphInfo::GetEdgeInfo(std::__cxx11::basic_string&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;) const (graph_info.cc) (1 allocs, 0.06%)</title><rect x="113.5" y="597" width="1.0" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="116.45" y="607.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="1758.0" y="453" width="4.3" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1761.00" y="463.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="181" width="262.4" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="688.10" y="191.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>measure::window (bench.cc) (40 allocs, 2.40%)</title><rect x="52.7" y="501" width="42.6" height="15.0" fill="rgb(0,225,148)" rx="2" ry="2" />
+<text  x="55.66" y="511.5" >meas..</text>
+</g>
+<g >
+<title>graphar::EdgeInfo::Load(std::shared_ptr&lt;&gt;) (graph_info.cc) (531 allocs, 31.82%)</title><rect x="118.8" y="565" width="566.3" height="15.0" fill="rgb(0,208,76)" rx="2" ry="2" />
+<text  x="121.78" y="575.5" >graphar::EdgeInfo::Load(std::shared_ptr&lt;&gt;) (graph_info.cc)</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="277" width="262.4" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="396.94" y="287.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (1 allocs, 0.06%)</title><rect x="112.4" y="549" width="1.1" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="115.38" y="559.5" ></text>
+</g>
+<g >
+<title>graphar::parseUserDefineTypesImpl(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (246 allocs, 14.74%)</title><rect x="685.1" y="517" width="262.4" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="688.10" y="527.5" >graphar::parseUserDefineTypesImpl(s..</text>
+</g>
+<g >
+<title>std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h) (1 allocs, 0.06%)</title><rect x="112.4" y="581" width="1.1" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="115.38" y="591.5" ></text>
+</g>
+<g >
+<title>graphar::Yaml::Load(std::__cxx11::basic_string&lt;&gt; const&amp;) (yaml.cc) (7 allocs, 0.42%)</title><rect x="1769.7" y="565" width="7.5" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="1772.74" y="575.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_S_allocate(std::allocator&lt;&gt;&amp;, unsigned long) (basic_string.h) (1 allocs, 0.06%)</title><rect x="113.5" y="437" width="1.0" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="116.45" y="447.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="357" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="367.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="453" width="262.4" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1219.22" y="463.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>0x7843a6eecdb3 (95 allocs, 5.69%)</title><rect x="10.0" y="613" width="101.3" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="13.00" y="623.5" >0x7843a6eecdb3</text>
+</g>
+<g >
+<title>void std::vector&lt;&gt;::_M_realloc_insert&lt;&gt;(__gnu_cxx::__normal_iterator&lt;&gt;, std::pair&lt;&gt;&amp;&amp;) (vector.tcc) (2 allocs, 0.12%)</title><rect x="1787.9" y="389" width="2.1" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1790.87" y="399.5" ></text>
+</g>
+<g >
+<title>void std::__detail::_Compiler&lt;&gt;::_M_insert_character_class_matcher&lt;&gt;() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="229" width="262.4" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="1219.22" y="239.5" >void std::__detail::_Compiler&lt;&gt;::_M..</text>
+</g>
+<g >
+<title>std::basic_ifstream&lt;&gt;::basic_ifstream(char const*, std::_Ios_Openmode) (fstream) (40 allocs, 2.40%)</title><rect x="52.7" y="453" width="42.6" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="55.66" y="463.5" >std:..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="309" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="319.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_Compiler(char const*, char const*, std::locale const&amp;, std::regex_constants::syntax_option_type) (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="469" width="262.3" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="134.58" y="479.5" >std::__detail::_Compiler&lt;&gt;::_Compil..</text>
+</g>
+<g >
+<title>std::__invoke_impl&lt;&gt;::operator() (bench.cc) (95 allocs, 5.69%)</title><rect x="10.0" y="597" width="101.3" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="13.00" y="607.5" >std::__invok..</text>
+</g>
+<g >
+<title>graphar::parserVersionImpl(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (246 allocs, 14.74%)</title><rect x="393.9" y="485" width="262.4" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="396.94" y="495.5" >graphar::parserVersionImpl(std::__c..</text>
+</g>
+<g >
+<title>Yaml::Node::operator=(Yaml::Node const&amp;) (Yaml.cpp) (27 allocs, 1.62%)</title><rect x="1740.9" y="501" width="28.8" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="1743.94" y="511.5" >Ya..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const::{lambda()#1}::operator()() const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="101" width="262.4" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="396.94" y="111.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>Yaml::Parse(Yaml::Node&amp;, std::iostream&amp;) (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="1787.9" y="533" width="2.1" height="15.0" fill="rgb(0,231,175)" rx="2" ry="2" />
+<text  x="1790.87" y="543.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="437" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="447.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="672.3" y="469" width="4.3" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="675.30" y="479.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::operator=(Yaml::Node const&amp;) (Yaml.cpp) (27 allocs, 1.62%)</title><rect x="656.3" y="501" width="28.8" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="659.30" y="511.5" >Ya..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="213" width="262.3" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="1481.58" y="223.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>graphar::ConstructGraphInfo (graph_info.cc) (1,569 allocs, 94.01%)</title><rect x="114.5" y="581" width="1673.4" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="117.52" y="591.5" >graphar::ConstructGraphInfo (graph_info.cc)</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="1780.4" y="501" width="4.3" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1783.40" y="511.5" ></text>
+</g>
+<g >
+<title>std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h) (1 allocs, 0.06%)</title><rect x="113.5" y="453" width="1.0" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="116.45" y="463.5" ></text>
+</g>
+<g >
+<title>std::__invoke&lt;&gt; (invoke.h) (95 allocs, 5.69%)</title><rect x="10.0" y="565" width="101.3" height="15.0" fill="rgb(0,222,137)" rx="2" ry="2" />
+<text  x="13.00" y="575.5" >std::__invok..</text>
+</g>
+<g >
+<title>_dl_start_user (2 allocs, 0.12%)</title><rect x="111.3" y="645" width="2.2" height="15.0" fill="rgb(0,221,132)" rx="2" ry="2" />
+<text  x="114.32" y="655.5" ></text>
+</g>
+<g >
+<title>graphar::GraphInfo::Load(std::__cxx11::basic_string&lt;&gt; const&amp;) (graph_info.cc) (1,571 allocs, 94.13%)</title><rect x="114.5" y="597" width="1675.5" height="15.0" fill="rgb(0,221,133)" rx="2" ry="2" />
+<text  x="117.52" y="607.5" >graphar::GraphInfo::Load(std::__cxx11::basic_string&lt;&gt; const&amp;) (graph_info.cc)</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="277" width="262.3" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="950.46" y="287.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="660.6" y="437" width="2.1" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="663.57" y="447.5" ></text>
+</g>
+<g >
+<title>void std::vector&lt;&gt;::_M_realloc_insert&lt;&gt;(__gnu_cxx::__normal_iterator&lt;&gt;, std::pair&lt;&gt;&amp;&amp;) (vector.tcc) (4 allocs, 0.24%)</title><rect x="1769.7" y="373" width="4.3" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1772.74" y="383.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="277" width="262.3" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="134.58" y="287.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="437" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="447.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="85" width="262.3" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="1481.58" y="95.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="389" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="399.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::allocator&lt;&gt;::allocate(unsigned long) (allocator.h) (1 allocs, 0.06%)</title><rect x="113.5" y="469" width="1.0" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="116.45" y="479.5" ></text>
+</g>
+<g >
+<title>Bench::Bench(long, std::__cxx11::basic_string&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt;, std::__cxx11::basic_string&lt;&gt;) (bench.cc) (1,572 allocs, 94.19%)</title><rect x="113.5" y="613" width="1676.5" height="15.0" fill="rgb(0,208,78)" rx="2" ry="2" />
+<text  x="116.45" y="623.5" >Bench::Bench(long, std::__cxx11::basic_string&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt;, std::__cxx11::basic_string&lt;&gt;) (bench.cc)</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="213" width="262.3" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="950.46" y="223.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="469" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="479.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::ParseImp::Parse(Yaml::Node&amp;, std::iostream&amp;) (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="1787.9" y="549" width="2.1" height="15.0" fill="rgb(0,208,75)" rx="2" ry="2" />
+<text  x="1790.87" y="559.5" ></text>
+</g>
+<g >
+<title>std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h) (4 allocs, 0.24%)</title><rect x="1769.7" y="421" width="4.3" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="1772.74" y="431.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::operator+&lt;&gt;(std::__cxx11::basic_string&lt;&gt;&amp;&amp;, char const*) (basic_string.h) (15 allocs, 0.90%)</title><rect x="95.3" y="469" width="16.0" height="15.0" fill="rgb(0,211,92)" rx="2" ry="2" />
+<text  x="98.32" y="479.5" ></text>
+</g>
+<g >
+<title>std::basic_filebuf&lt;&gt;::open(char const*, std::_Ios_Openmode) (40 allocs, 2.40%)</title><rect x="52.7" y="421" width="42.6" height="15.0" fill="rgb(0,211,91)" rx="2" ry="2" />
+<text  x="55.66" y="431.5" >std:..</text>
+</g>
+<g >
+<title>start_thread (pthread_create.c) (95 allocs, 5.69%)</title><rect x="10.0" y="629" width="101.3" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="13.00" y="639.5" >start_thread..</text>
+</g>
+<g >
+<title>measure (bench.cc) (40 allocs, 2.40%)</title><rect x="52.7" y="485" width="42.6" height="15.0" fill="rgb(0,214,101)" rx="2" ry="2" />
+<text  x="55.66" y="495.5" >meas..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="389" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="399.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::Node::operator=(std::__cxx11::basic_string&lt;&gt; const&amp;) (Yaml.cpp) (8 allocs, 0.48%)</title><rect x="676.6" y="453" width="8.5" height="15.0" fill="rgb(0,230,168)" rx="2" ry="2" />
+<text  x="679.57" y="463.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="245" width="262.3" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="950.46" y="255.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::thread::_Invoker&lt;&gt;::_M_invoke&lt;&gt; (std_thread.h) (95 allocs, 5.69%)</title><rect x="10.0" y="549" width="101.3" height="15.0" fill="rgb(0,228,159)" rx="2" ry="2" />
+<text  x="13.00" y="559.5" >std::thread:..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="293" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="303.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::FindNotCited (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="1787.9" y="453" width="2.1" height="15.0" fill="rgb(0,212,95)" rx="2" ry="2" />
+<text  x="1790.87" y="463.5" ></text>
+</g>
+<g >
+<title>std::basic_ifstream&lt;&gt;::open(char const*, std::_Ios_Openmode) (fstream) (40 allocs, 2.40%)</title><rect x="10.0" y="469" width="42.7" height="15.0" fill="rgb(0,197,29)" rx="2" ry="2" />
+<text  x="13.00" y="479.5" >std:..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="293" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="303.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="261" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="271.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::vector&lt;&gt;::push_back(std::pair&lt;&gt;&amp;&amp;) (stl_vector.h) (4 allocs, 0.24%)</title><rect x="1769.7" y="453" width="4.3" height="15.0" fill="rgb(0,204,58)" rx="2" ry="2" />
+<text  x="1772.74" y="463.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_make_cache(std::integral_constant&lt;&gt;) (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="1478.6" y="69" width="262.3" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="1481.58" y="79.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="341" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="351.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::pair&lt;&gt;&amp; std::vector&lt;&gt;::emplace_back&lt;&gt;(std::pair&lt;&gt;&amp;&amp;) (vector.tcc) (2 allocs, 0.12%)</title><rect x="1787.9" y="485" width="2.1" height="15.0" fill="rgb(0,217,117)" rx="2" ry="2" />
+<text  x="1790.87" y="495.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::transform(char const*, char const*) const (locale_classes.h) (246 allocs, 14.74%)</title><rect x="947.5" y="181" width="262.3" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="950.46" y="191.5" >std::__cxx11::collate&lt;&gt;::transform(..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="229" width="262.3" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1481.58" y="239.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>measure (bench.cc) (40 allocs, 2.40%)</title><rect x="10.0" y="501" width="42.7" height="15.0" fill="rgb(0,214,101)" rx="2" ry="2" />
+<text  x="13.00" y="511.5" >meas..</text>
+</g>
+<g >
+<title>std::vector&lt;&gt;::push_back(std::pair&lt;&gt;&amp;&amp;) (stl_vector.h) (2 allocs, 0.12%)</title><rect x="1787.9" y="469" width="2.1" height="15.0" fill="rgb(0,204,58)" rx="2" ry="2" />
+<text  x="1790.87" y="479.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="213" width="262.4" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="396.94" y="223.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="277" width="262.4" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="1219.22" y="287.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="261" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="271.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::NodeImp::InitScalar() (Yaml.cpp) (8 allocs, 0.48%)</title><rect x="676.6" y="469" width="8.5" height="15.0" fill="rgb(0,214,104)" rx="2" ry="2" />
+<text  x="679.57" y="479.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="1762.3" y="469" width="2.1" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1765.27" y="479.5" ></text>
+</g>
+<g >
+<title>Yaml::Parse(Yaml::Node&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;) (Yaml.cpp) (7 allocs, 0.42%)</title><rect x="1769.7" y="549" width="7.5" height="15.0" fill="rgb(0,218,117)" rx="2" ry="2" />
+<text  x="1772.74" y="559.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::append(char const*, unsigned long) (basic_string.h) (1 allocs, 0.06%)</title><rect x="113.5" y="565" width="1.0" height="15.0" fill="rgb(0,222,138)" rx="2" ry="2" />
+<text  x="116.45" y="575.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="405" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="415.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::Node::End() (Yaml.cpp) (6 allocs, 0.36%)</title><rect x="1209.8" y="533" width="6.4" height="15.0" fill="rgb(0,234,187)" rx="2" ry="2" />
+<text  x="1212.82" y="543.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::do_transform(char const*, char const*) const (246 allocs, 14.74%)</title><rect x="685.1" y="133" width="262.4" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="688.10" y="143.5" >std::__cxx11::collate&lt;&gt;::do_transfo..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_make_cache(std::integral_constant&lt;&gt;) (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="947.5" y="101" width="262.3" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="950.46" y="111.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_M_mutate(unsigned long, unsigned long, char const*, unsigned long) (basic_string.tcc) (1 allocs, 0.06%)</title><rect x="113.5" y="405" width="1.0" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="116.45" y="415.5" ></text>
+</g>
+<g >
+<title>std::__new_allocator&lt;&gt;::allocate(unsigned long, void const*) (new_allocator.h) (1 allocs, 0.06%)</title><rect x="113.5" y="485" width="1.0" height="15.0" fill="rgb(0,218,121)" rx="2" ry="2" />
+<text  x="116.45" y="495.5" ></text>
+</g>
+<g >
+<title>graphar::Yaml::operator[](std::__cxx11::basic_string&lt;&gt; const&amp;) const (yaml.cc) (27 allocs, 1.62%)</title><rect x="1740.9" y="533" width="28.8" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="1743.94" y="543.5" >gr..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_Compiler(char const*, char const*, std::locale const&amp;, std::regex_constants::syntax_option_type) (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="501" width="262.3" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="950.46" y="511.5" >std::__detail::_Compiler&lt;&gt;::_Compil..</text>
+</g>
+<g >
+<title>graphar::ConcatEdgeTriple (graph_info.cc) (1 allocs, 0.06%)</title><rect x="113.5" y="517" width="1.0" height="15.0" fill="rgb(0,237,199)" rx="2" ry="2" />
+<text  x="116.45" y="527.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_make_cache(std::integral_constant&lt;&gt;) (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="393.9" y="69" width="262.4" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="396.94" y="79.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="197" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="207.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform&lt;&gt;(char*, char*) const (regex.h) (246 allocs, 14.74%)</title><rect x="685.1" y="229" width="262.4" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="688.10" y="239.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="229" width="262.4" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="396.94" y="239.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="197" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="207.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="373" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="383.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::transform(char const*, char const*) const (locale_classes.h) (246 allocs, 14.74%)</title><rect x="393.9" y="149" width="262.4" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="396.94" y="159.5" >std::__cxx11::collate&lt;&gt;::transform(..</text>
+</g>
+<g >
+<title>std::thread::_State_impl&lt;&gt;::_M_run (std_thread.h) (95 allocs, 5.69%)</title><rect x="10.0" y="517" width="101.3" height="15.0" fill="rgb(0,235,191)" rx="2" ry="2" />
+<text  x="13.00" y="527.5" >std::thread:..</text>
+</g>
+<g >
+<title>_dl_init::call_init (dl-init.c) (2 allocs, 0.12%)</title><rect x="111.3" y="629" width="2.2" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="114.32" y="639.5" ></text>
+</g>
+<g >
+<title>std::seed_seq::seed_seq&lt;&gt;(std::initializer_list&lt;&gt;) (random.tcc) (1 allocs, 0.06%)</title><rect x="112.4" y="501" width="1.1" height="15.0" fill="rgb(0,206,69)" rx="2" ry="2" />
+<text  x="115.38" y="511.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="114.5" y="565" width="4.3" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="117.52" y="575.5" ></text>
+</g>
+<g >
+<title>std::basic_filebuf&lt;&gt;::_M_allocate_internal_buffer() (40 allocs, 2.40%)</title><rect x="10.0" y="405" width="42.7" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="13.00" y="415.5" >std:..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="373" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="383.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_regex&lt;&gt;::basic_regex(char const*, std::regex_constants::syntax_option_type) (regex.h) (492 allocs, 29.48%)</title><rect x="131.6" y="501" width="524.7" height="15.0" fill="rgb(0,197,30)" rx="2" ry="2" />
+<text  x="134.58" y="511.5" >std::__cxx11::basic_regex&lt;&gt;::basic_regex(char const*, std::regex_constan..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="325" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="335.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (2 allocs, 0.12%)</title><rect x="1787.9" y="405" width="2.1" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="1790.87" y="415.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="405" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="415.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="261" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="271.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::do_transform(char const*, char const*) const (246 allocs, 14.74%)</title><rect x="1478.6" y="37" width="262.3" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="1481.58" y="47.5" >std::__cxx11::collate&lt;&gt;::do_transfo..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="309" width="262.4" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="688.10" y="319.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const::{lambda()#1}::operator()() const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="197" width="262.4" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="688.10" y="207.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_M_create(unsigned long&amp;, unsigned long) (basic_string.tcc) (15 allocs, 0.90%)</title><rect x="95.3" y="373" width="16.0" height="15.0" fill="rgb(0,224,144)" rx="2" ry="2" />
+<text  x="98.32" y="383.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="1753.7" y="437" width="4.3" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1756.74" y="447.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="293" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="303.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::vector&lt;&gt;::reserve(unsigned long) (vector.tcc) (1 allocs, 0.06%)</title><rect x="112.4" y="517" width="1.1" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="115.38" y="527.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::Node() (Yaml.cpp) (3 allocs, 0.18%)</title><rect x="1777.2" y="533" width="3.2" height="15.0" fill="rgb(0,217,115)" rx="2" ry="2" />
+<text  x="1780.20" y="543.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="309" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="319.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="405" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="415.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="373" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="383.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::do_transform(char const*, char const*) const (246 allocs, 14.74%)</title><rect x="947.5" y="69" width="262.3" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="950.46" y="79.5" >std::__cxx11::collate&lt;&gt;::do_transfo..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="357" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="367.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="437" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="447.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="469" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="479.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform_primary&lt;&gt;(char const*, char const*) const (regex.h) (246 allocs, 14.74%)</title><rect x="947.5" y="149" width="262.3" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="950.46" y="159.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_M_append(char const*, unsigned long) (basic_string.tcc) (15 allocs, 0.90%)</title><rect x="95.3" y="501" width="16.0" height="15.0" fill="rgb(0,191,6)" rx="2" ry="2" />
+<text  x="98.32" y="511.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="341" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="688.10" y="351.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>run (bench.cc) (1,572 allocs, 94.19%)</title><rect x="113.5" y="629" width="1676.5" height="15.0" fill="rgb(0,232,176)" rx="2" ry="2" />
+<text  x="116.45" y="639.5" >run (bench.cc)</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="149" width="262.3" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="134.58" y="159.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>Yaml::NodeImp::InitScalar() (Yaml.cpp) (3 allocs, 0.18%)</title><rect x="1784.7" y="501" width="3.2" height="15.0" fill="rgb(0,214,104)" rx="2" ry="2" />
+<text  x="1787.67" y="511.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::operator=(std::__cxx11::basic_string&lt;&gt; const&amp;) (Yaml.cpp) (5 allocs, 0.30%)</title><rect x="1764.4" y="453" width="5.3" height="15.0" fill="rgb(0,230,168)" rx="2" ry="2" />
+<text  x="1767.40" y="463.5" ></text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (16 allocs, 0.96%)</title><rect x="1740.9" y="453" width="17.1" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1743.94" y="463.5" ></text>
+</g>
+<g >
+<title>std::basic_filebuf&lt;&gt;::_M_allocate_internal_buffer() (40 allocs, 2.40%)</title><rect x="52.7" y="405" width="42.6" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="55.66" y="415.5" >std:..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_ready() (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="1478.6" y="53" width="262.3" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="1481.58" y="63.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (12 allocs, 0.72%)</title><rect x="1740.9" y="421" width="12.8" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="1743.94" y="431.5" ></text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (1 allocs, 0.06%)</title><rect x="112.4" y="533" width="1.1" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="115.38" y="543.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="437" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="447.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::substr(unsigned long, unsigned long) const (basic_string.h) (3 allocs, 0.18%)</title><rect x="1774.0" y="469" width="3.2" height="15.0" fill="rgb(0,231,174)" rx="2" ry="2" />
+<text  x="1777.00" y="479.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform_primary&lt;&gt;(char const*, char const*) const (regex.h) (246 allocs, 14.74%)</title><rect x="1216.2" y="181" width="262.4" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="1219.22" y="191.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::allocator&lt;&gt;::allocate(unsigned long) (allocator.h) (15 allocs, 0.90%)</title><rect x="95.3" y="421" width="16.0" height="15.0" fill="rgb(0,219,122)" rx="2" ry="2" />
+<text  x="98.32" y="431.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="341" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="351.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="277" width="262.3" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="1481.58" y="287.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="437" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="447.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::Node::operator=(Yaml::Node const&amp;) (Yaml.cpp) (7 allocs, 0.42%)</title><rect x="1780.4" y="533" width="7.5" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="1783.40" y="543.5" ></text>
+</g>
+<g >
+<title>graphar::parseUserDefineTypesImpl(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (246 allocs, 14.74%)</title><rect x="131.6" y="485" width="262.3" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="134.58" y="495.5" >graphar::parseUserDefineTypesImpl(s..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="125.2" y="485" width="4.2" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="128.18" y="495.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="181" width="262.4" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="396.94" y="191.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>void std::__detail::_Compiler&lt;&gt;::_M_insert_character_class_matcher&lt;&gt;() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="197" width="262.3" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="950.46" y="207.5" >void std::__detail::_Compiler&lt;&gt;::_M..</text>
+</g>
+<g >
+<title>void std::__detail::_Compiler&lt;&gt;::_M_insert_character_class_matcher&lt;&gt;() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="229" width="262.3" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="134.58" y="239.5" >void std::__detail::_Compiler&lt;&gt;::_M..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_ready() (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="1216.2" y="117" width="262.4" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="1219.22" y="127.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::transform(char const*, char const*) const (locale_classes.h) (246 allocs, 14.74%)</title><rect x="685.1" y="245" width="262.4" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="688.10" y="255.5" >std::__cxx11::collate&lt;&gt;::transform(..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="341" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="351.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>arrow::acero::BloomFilterMasks::BloomFilterMasks() (bloom_filter.cc) (1 allocs, 0.06%)</title><rect x="112.4" y="485" width="1.1" height="15.0" fill="rgb(0,198,37)" rx="2" ry="2" />
+<text  x="115.38" y="495.5" ></text>
+</g>
+<g >
+<title>std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h) (15 allocs, 0.90%)</title><rect x="95.3" y="405" width="16.0" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="98.32" y="415.5" ></text>
+</g>
+<g >
+<title>Yaml::FindNotCited (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="1769.7" y="437" width="4.3" height="15.0" fill="rgb(0,212,95)" rx="2" ry="2" />
+<text  x="1772.74" y="447.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const::{lambda()#1}::operator()() const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="101" width="262.3" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="1481.58" y="111.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const::{lambda()#1}::operator()() const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="165" width="262.4" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="1219.22" y="175.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>0x7843a6eb738e (1 allocs, 0.06%)</title><rect x="111.3" y="581" width="1.1" height="15.0" fill="rgb(0,220,130)" rx="2" ry="2" />
+<text  x="114.32" y="591.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform&lt;&gt;(char*, char*) const (regex.h) (246 allocs, 14.74%)</title><rect x="393.9" y="133" width="262.4" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="396.94" y="143.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_Compiler(char const*, char const*, std::locale const&amp;, std::regex_constants::syntax_option_type) (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="469" width="262.3" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="1481.58" y="479.5" >std::__detail::_Compiler&lt;&gt;::_Compil..</text>
+</g>
+<g >
+<title>Yaml::FindNotCited (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="1769.7" y="501" width="4.3" height="15.0" fill="rgb(0,212,95)" rx="2" ry="2" />
+<text  x="1772.74" y="511.5" ></text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (20 allocs, 1.20%)</title><rect x="1740.9" y="469" width="21.4" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1743.94" y="479.5" >Y..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::transform(char const*, char const*) const (locale_classes.h) (246 allocs, 14.74%)</title><rect x="1478.6" y="149" width="262.3" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="1481.58" y="159.5" >std::__cxx11::collate&lt;&gt;::transform(..</text>
+</g>
+<g >
+<title>graphar::GraphInfo::GetEdgeInfoIndex(std::__cxx11::basic_string&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;) const (graph_info.cc) (1 allocs, 0.06%)</title><rect x="113.5" y="581" width="1.0" height="15.0" fill="rgb(0,212,94)" rx="2" ry="2" />
+<text  x="116.45" y="591.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (9 allocs, 0.54%)</title><rect x="662.7" y="453" width="9.6" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="665.70" y="463.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="405" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="415.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="309" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="319.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="229" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="950.46" y="239.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="437" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="447.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="453" width="262.3" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="1481.58" y="463.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_Compiler(char const*, char const*, std::locale const&amp;, std::regex_constants::syntax_option_type) (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="469" width="262.4" height="15.0" fill="rgb(0,196,28)" rx="2" ry="2" />
+<text  x="396.94" y="479.5" >std::__detail::_Compiler&lt;&gt;::_Compil..</text>
+</g>
+<g >
+<title>graphar::InfoVersion::Parse(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (492 allocs, 29.48%)</title><rect x="1216.2" y="533" width="524.7" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="1219.22" y="543.5" >graphar::InfoVersion::Parse(std::__cxx11::basic_string&lt;&gt; const&amp;) (versio..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="405" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="415.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>_dl_init (dl-init.c) (2 allocs, 0.12%)</title><rect x="111.3" y="613" width="2.2" height="15.0" fill="rgb(0,193,14)" rx="2" ry="2" />
+<text  x="114.32" y="623.5" ></text>
+</g>
+<g >
+<title>std::pair&lt;&gt;&amp; std::vector&lt;&gt;::emplace_back&lt;&gt;(std::pair&lt;&gt;&amp;&amp;) (vector.tcc) (4 allocs, 0.24%)</title><rect x="1769.7" y="469" width="4.3" height="15.0" fill="rgb(0,217,117)" rx="2" ry="2" />
+<text  x="1772.74" y="479.5" ></text>
+</g>
+<g >
+<title>call_init (dl-init.c) (2 allocs, 0.12%)</title><rect x="111.3" y="597" width="2.2" height="15.0" fill="rgb(0,239,207)" rx="2" ry="2" />
+<text  x="114.32" y="607.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="341" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="351.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_M_create(unsigned long&amp;, unsigned long) (basic_string.tcc) (1 allocs, 0.06%)</title><rect x="113.5" y="421" width="1.0" height="15.0" fill="rgb(0,224,144)" rx="2" ry="2" />
+<text  x="116.45" y="431.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_term() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="947.5" y="309" width="262.3" height="15.0" fill="rgb(0,199,41)" rx="2" ry="2" />
+<text  x="950.46" y="319.5" >std::__detail::_Compiler&lt;&gt;::_M_term..</text>
+</g>
+<g >
+<title>Yaml::FindNotCited (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="1787.9" y="517" width="2.1" height="15.0" fill="rgb(0,212,95)" rx="2" ry="2" />
+<text  x="1790.87" y="527.5" ></text>
+</g>
+<g >
+<title>all (1,669 allocs, 100%)</title><rect x="10.0" y="661" width="1780.0" height="15.0" fill="rgb(0,198,35)" rx="2" ry="2" />
+<text  x="13.00" y="671.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_disjunction() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="453" width="262.3" height="15.0" fill="rgb(0,229,164)" rx="2" ry="2" />
+<text  x="134.58" y="463.5" >std::__detail::_Compiler&lt;&gt;::_M_disj..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::transform(char const*, char const*) const (locale_classes.h) (246 allocs, 14.74%)</title><rect x="1216.2" y="213" width="262.4" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="1219.22" y="223.5" >std::__cxx11::collate&lt;&gt;::transform(..</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="656.3" y="421" width="4.3" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="659.30" y="431.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform&lt;&gt;(char*, char*) const (regex.h) (246 allocs, 14.74%)</title><rect x="947.5" y="165" width="262.3" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="950.46" y="175.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>main (bench.cc) (1,572 allocs, 94.19%)</title><rect x="113.5" y="645" width="1676.5" height="15.0" fill="rgb(0,215,106)" rx="2" ry="2" />
+<text  x="116.45" y="655.5" >main (bench.cc)</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (15 allocs, 0.90%)</title><rect x="656.3" y="469" width="16.0" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="659.30" y="479.5" ></text>
+</g>
+<g >
+<title>graphar::VertexInfo::Load(std::shared_ptr&lt;&gt;) (graph_info.cc) (525 allocs, 31.46%)</title><rect x="1209.8" y="565" width="559.9" height="15.0" fill="rgb(0,196,27)" rx="2" ry="2" />
+<text  x="1212.82" y="575.5" >graphar::VertexInfo::Load(std::shared_ptr&lt;&gt;) (graph_info.cc)</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::append(std::__cxx11::basic_string&lt;&gt; const&amp;) (basic_string.h) (1 allocs, 0.06%)</title><rect x="113.5" y="549" width="1.0" height="15.0" fill="rgb(0,231,172)" rx="2" ry="2" />
+<text  x="116.45" y="559.5" ></text>
+</g>
+<g >
+<title>std::allocator_traits&lt;&gt;::allocate(std::allocator&lt;&gt;&amp;, unsigned long) (alloc_traits.h) (1 allocs, 0.06%)</title><rect x="112.4" y="565" width="1.1" height="15.0" fill="rgb(0,235,190)" rx="2" ry="2" />
+<text  x="115.38" y="575.5" ></text>
+</g>
+<g >
+<title>window (bench.cc) (40 allocs, 2.40%)</title><rect x="10.0" y="485" width="42.7" height="15.0" fill="rgb(0,195,23)" rx="2" ry="2" />
+<text  x="13.00" y="495.5" >wind..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_ready() (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="393.9" y="53" width="262.4" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="396.94" y="63.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="245" width="262.3" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="134.58" y="255.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>void std::__cxx11::basic_string&lt;&gt;::_M_construct&lt;&gt;(char const*, char const*, std::forward_iterator_tag) (basic_string.tcc) (3 allocs, 0.18%)</title><rect x="1774.0" y="501" width="3.2" height="15.0" fill="rgb(0,199,39)" rx="2" ry="2" />
+<text  x="1777.00" y="511.5" ></text>
+</g>
+<g >
+<title>graphar::InfoVersion::Parse(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (492 allocs, 29.48%)</title><rect x="685.1" y="565" width="524.7" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="688.10" y="575.5" >graphar::InfoVersion::Parse(std::__cxx11::basic_string&lt;&gt; const&amp;) (versio..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::transform(char const*, char const*) const (locale_classes.h) (246 allocs, 14.74%)</title><rect x="131.6" y="213" width="262.3" height="15.0" fill="rgb(0,218,120)" rx="2" ry="2" />
+<text  x="134.58" y="223.5" >std::__cxx11::collate&lt;&gt;::transform(..</text>
+</g>
+<g >
+<title>std::__cxx11::collate&lt;&gt;::do_transform(char const*, char const*) const (246 allocs, 14.74%)</title><rect x="1216.2" y="101" width="262.4" height="15.0" fill="rgb(0,230,169)" rx="2" ry="2" />
+<text  x="1219.22" y="111.5" >std::__cxx11::collate&lt;&gt;::do_transfo..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_make_cache(std::integral_constant&lt;&gt;) (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="131.6" y="133" width="262.3" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="134.58" y="143.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>void std::__detail::_Compiler&lt;&gt;::_M_insert_character_class_matcher&lt;&gt;() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="165" width="262.3" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="1481.58" y="175.5" >void std::__detail::_Compiler&lt;&gt;::_M..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="357" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1219.22" y="367.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::basic_filebuf&lt;&gt;::open(char const*, std::_Ios_Openmode) (40 allocs, 2.40%)</title><rect x="10.0" y="421" width="42.7" height="15.0" fill="rgb(0,211,91)" rx="2" ry="2" />
+<text  x="13.00" y="431.5" >std:..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (6 allocs, 0.36%)</title><rect x="125.2" y="501" width="6.4" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="128.18" y="511.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="245" width="262.4" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="396.94" y="255.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_regex&lt;&gt;::basic_regex(char const*, std::regex_constants::syntax_option_type) (regex.h) (492 allocs, 29.48%)</title><rect x="685.1" y="533" width="524.7" height="15.0" fill="rgb(0,197,30)" rx="2" ry="2" />
+<text  x="688.10" y="543.5" >std::__cxx11::basic_regex&lt;&gt;::basic_regex(char const*, std::regex_constan..</text>
+</g>
+<g >
+<title>std::_Vector_base&lt;&gt;::_M_allocate(unsigned long) (stl_vector.h) (4 allocs, 0.24%)</title><rect x="1769.7" y="389" width="4.3" height="15.0" fill="rgb(0,216,112)" rx="2" ry="2" />
+<text  x="1772.74" y="399.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform_primary&lt;&gt;(char const*, char const*) const (regex.h) (246 allocs, 14.74%)</title><rect x="393.9" y="117" width="262.4" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="396.94" y="127.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (2 allocs, 0.12%)</title><rect x="129.4" y="485" width="2.2" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="132.45" y="495.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="293" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="303.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>graphar::parserVersionImpl(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (246 allocs, 14.74%)</title><rect x="1478.6" y="485" width="262.3" height="15.0" fill="rgb(0,238,204)" rx="2" ry="2" />
+<text  x="1481.58" y="495.5" >graphar::parserVersionImpl(std::__c..</text>
+</g>
+<g >
+<title>graphar::Yaml::operator[](std::__cxx11::basic_string&lt;&gt; const&amp;) const (yaml.cc) (10 allocs, 0.60%)</title><rect x="1777.2" y="565" width="10.7" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="1780.20" y="575.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="261" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="271.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>graphar::Yaml::Load(std::__cxx11::basic_string&lt;&gt; const&amp;) (yaml.cc) (2 allocs, 0.12%)</title><rect x="1787.9" y="581" width="2.1" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="1790.87" y="591.5" ></text>
+</g>
+<g >
+<title>Yaml::ParseImp::Parse(Yaml::Node&amp;, std::iostream&amp;) (Yaml.cpp) (7 allocs, 0.42%)</title><rect x="1769.7" y="533" width="7.5" height="15.0" fill="rgb(0,208,75)" rx="2" ry="2" />
+<text  x="1772.74" y="543.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::operator=(Yaml::Node const&amp;) (Yaml.cpp) (6 allocs, 0.36%)</title><rect x="125.2" y="517" width="6.4" height="15.0" fill="rgb(0,200,43)" rx="2" ry="2" />
+<text  x="128.18" y="527.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::Node(Yaml::Node const&amp;) (Yaml.cpp) (6 allocs, 0.36%)</title><rect x="125.2" y="533" width="6.4" height="15.0" fill="rgb(0,233,184)" rx="2" ry="2" />
+<text  x="128.18" y="543.5" ></text>
+</g>
+<g >
+<title>Yaml::Node::Node(Yaml::Node const&amp;) (Yaml.cpp) (27 allocs, 1.62%)</title><rect x="656.3" y="517" width="28.8" height="15.0" fill="rgb(0,233,184)" rx="2" ry="2" />
+<text  x="659.30" y="527.5" >Ya..</text>
+</g>
+<g >
+<title>std::basic_ifstream&lt;&gt;::open(char const*, std::_Ios_Openmode) (fstream) (40 allocs, 2.40%)</title><rect x="52.7" y="469" width="42.6" height="15.0" fill="rgb(0,197,29)" rx="2" ry="2" />
+<text  x="55.66" y="479.5" >std:..</text>
+</g>
+<g >
+<title>void std::__detail::_Compiler&lt;&gt;::_M_insert_character_class_matcher&lt;&gt;() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="261" width="262.4" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="688.10" y="271.5" >void std::__detail::_Compiler&lt;&gt;::_M..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_S_allocate(std::allocator&lt;&gt;&amp;, unsigned long) (basic_string.h) (15 allocs, 0.90%)</title><rect x="95.3" y="389" width="16.0" height="15.0" fill="rgb(0,217,116)" rx="2" ry="2" />
+<text  x="98.32" y="399.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="685.1" y="277" width="262.4" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="688.10" y="287.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="293" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="303.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_ready() (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="131.6" y="117" width="262.3" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="134.58" y="127.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::append(char const*) (basic_string.h) (15 allocs, 0.90%)</title><rect x="95.3" y="485" width="16.0" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="98.32" y="495.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_make_cache(std::integral_constant&lt;&gt;) (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="1216.2" y="133" width="262.4" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="1219.22" y="143.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>graphar::Yaml::operator[](std::__cxx11::basic_string&lt;&gt; const&amp;) const (yaml.cc) (27 allocs, 1.62%)</title><rect x="656.3" y="533" width="28.8" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="659.30" y="543.5" >gr..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="309" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="1481.58" y="319.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_make_cache(std::integral_constant&lt;&gt;) (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="685.1" y="165" width="262.4" height="15.0" fill="rgb(0,225,149)" rx="2" ry="2" />
+<text  x="688.10" y="175.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="85" width="262.4" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="396.94" y="95.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_ready() (regex_compiler.h) (246 allocs, 14.74%)</title><rect x="685.1" y="149" width="262.4" height="15.0" fill="rgb(0,202,52)" rx="2" ry="2" />
+<text  x="688.10" y="159.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_regex&lt;&gt;::_M_compile(char const*, char const*, std::regex_constants::syntax_option_type) (regex.h) (492 allocs, 29.48%)</title><rect x="1216.2" y="517" width="524.7" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="1219.22" y="527.5" >std::__cxx11::basic_regex&lt;&gt;::_M_compile(char const*, char const*, std::r..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (7 allocs, 0.42%)</title><rect x="1780.4" y="517" width="7.5" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1783.40" y="527.5" ></text>
+</g>
+<g >
+<title>std::__detail::_BracketMatcher&lt;&gt;::_M_apply(char, std::integral_constant&lt;&gt;) const (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="149" width="262.4" height="15.0" fill="rgb(0,202,53)" rx="2" ry="2" />
+<text  x="1219.22" y="159.5" >std::__detail::_BracketMatcher&lt;&gt;::_..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform&lt;&gt;(char*, char*) const (regex.h) (246 allocs, 14.74%)</title><rect x="1216.2" y="197" width="262.4" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="1219.22" y="207.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>__clone3 (clone3.S) (95 allocs, 5.69%)</title><rect x="10.0" y="645" width="101.3" height="15.0" fill="rgb(0,214,102)" rx="2" ry="2" />
+<text  x="13.00" y="655.5" >__clone3 (cl..</text>
+</g>
+<g >
+<title>Yaml::Node::operator=(std::__cxx11::basic_string&lt;&gt; const&amp;) (Yaml.cpp) (3 allocs, 0.18%)</title><rect x="1784.7" y="485" width="3.2" height="15.0" fill="rgb(0,230,168)" rx="2" ry="2" />
+<text  x="1787.67" y="495.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt;::_M_mutate(unsigned long, unsigned long, char const*, unsigned long) (basic_string.tcc) (15 allocs, 0.90%)</title><rect x="95.3" y="357" width="16.0" height="15.0" fill="rgb(0,235,192)" rx="2" ry="2" />
+<text  x="98.32" y="367.5" ></text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1478.6" y="245" width="262.3" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1481.58" y="255.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>graphar::InfoVersion::Parse(std::__cxx11::basic_string&lt;&gt; const&amp;) (version_parser.cc) (492 allocs, 29.48%)</title><rect x="131.6" y="533" width="524.7" height="15.0" fill="rgb(0,221,131)" rx="2" ry="2" />
+<text  x="134.58" y="543.5" >graphar::InfoVersion::Parse(std::__cxx11::basic_string&lt;&gt; const&amp;) (versio..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform_primary&lt;&gt;(char const*, char const*) const (regex.h) (246 allocs, 14.74%)</title><rect x="685.1" y="213" width="262.4" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="688.10" y="223.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="373" width="262.4" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="396.94" y="383.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform_primary&lt;&gt;(char const*, char const*) const (regex.h) (246 allocs, 14.74%)</title><rect x="131.6" y="181" width="262.3" height="15.0" fill="rgb(0,190,1)" rx="2" ry="2" />
+<text  x="134.58" y="191.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>void std::__detail::_Compiler&lt;&gt;::_M_insert_character_class_matcher&lt;&gt;() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="393.9" y="165" width="262.4" height="15.0" fill="rgb(0,224,143)" rx="2" ry="2" />
+<text  x="396.94" y="175.5" >void std::__detail::_Compiler&lt;&gt;::_M..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (6 allocs, 0.36%)</title><rect x="656.3" y="453" width="6.4" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="659.30" y="463.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::operator+&lt;&gt;(std::__cxx11::basic_string&lt;&gt;&amp;&amp;, std::__cxx11::basic_string&lt;&gt; const&amp;) (basic_string.h) (1 allocs, 0.06%)</title><rect x="113.5" y="533" width="1.0" height="15.0" fill="rgb(0,219,125)" rx="2" ry="2" />
+<text  x="116.45" y="543.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_string&lt;&gt; std::__cxx11::regex_traits&lt;&gt;::transform&lt;&gt;(char*, char*) const (regex.h) (246 allocs, 14.74%)</title><rect x="131.6" y="197" width="262.3" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="134.58" y="207.5" >std::__cxx11::basic_string&lt;&gt; std::_..</text>
+</g>
+<g >
+<title>Yaml::Node::End() const (Yaml.cpp) (4 allocs, 0.24%)</title><rect x="125.2" y="469" width="4.2" height="15.0" fill="rgb(0,218,119)" rx="2" ry="2" />
+<text  x="128.18" y="479.5" ></text>
+</g>
+<g >
+<title>std:: (invoke.h) (95 allocs, 5.69%)</title><rect x="10.0" y="581" width="101.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="13.00" y="591.5" >std:: (invok..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_atom() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="1216.2" y="245" width="262.4" height="15.0" fill="rgb(0,195,21)" rx="2" ry="2" />
+<text  x="1219.22" y="255.5" >std::__detail::_Compiler&lt;&gt;::_M_atom..</text>
+</g>
+<g >
+<title>std::__detail::_Compiler&lt;&gt;::_M_alternative() (regex_compiler.tcc) (246 allocs, 14.74%)</title><rect x="131.6" y="357" width="262.3" height="15.0" fill="rgb(0,200,42)" rx="2" ry="2" />
+<text  x="134.58" y="367.5" >std::__detail::_Compiler&lt;&gt;::_M_alte..</text>
+</g>
+<g >
+<title>Yaml::CopyNode (Yaml.cpp) (12 allocs, 0.72%)</title><rect x="1740.9" y="437" width="12.8" height="15.0" fill="rgb(0,204,60)" rx="2" ry="2" />
+<text  x="1743.94" y="447.5" ></text>
+</g>
+<g >
+<title>std::__cxx11::basic_regex&lt;&gt;::_M_compile(char const*, char const*, std::regex_constants::syntax_option_type) (regex.h) (492 allocs, 29.48%)</title><rect x="131.6" y="517" width="524.7" height="15.0" fill="rgb(0,223,139)" rx="2" ry="2" />
+<text  x="134.58" y="527.5" >std::__cxx11::basic_regex&lt;&gt;::_M_compile(char const*, char const*, std::r..</text>
+</g>
+</g>
+</svg>

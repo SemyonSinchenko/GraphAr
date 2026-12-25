@@ -1,0 +1,15 @@
+Events disabled
+mark,start,2751.519408,rss_kb,51924,hwm_kb,52380
+Events enabled
+mark,stop,2752.596131,rss_kb,52468,hwm_kb,52824
+Events disabled
+mark,start,2752.619676,rss_kb,52468,hwm_kb,52824
+Events enabled
+mark,stop,2753.790623,rss_kb,52572,hwm_kb,52824
+Events disabled
+mark,start,2753.815710,rss_kb,52572,hwm_kb,52824
+Events enabled
+mark,stop,2754.972296,rss_kb,52572,hwm_kb,52824
+Events disabled
+[ perf record: Woken up 15 times to write data ]
+[ perf record: Captured and wrote 2.232 MB /home/ubuntu/results/sf1/neighbors/perf.data (10127 samples) ]

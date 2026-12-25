@@ -1,0 +1,9 @@
+{"type": "attached_probes", "data": {"probes": 6}}
+{"type": "hist", "data": {"@copy_size": [{"min": 2, "max": 3, "count": 12240}, {"min": 4, "max": 7, "count": 1340}, {"min": 8, "max": 15, "count": 42180}, {"min": 16, "max": 31, "count": 362081}, {"min": 32, "max": 63, "count": 34001}, {"min": 64, "max": 127, "count": 32001}, {"min": 128, "max": 255, "count": 1}]}}
+{"type": "map", "data": {"@copy_total": 12369578}}
+{"type": "map", "data": {"@copy_n": 483844}}
+{"type": "map", "data": {"@set_total": 24180}}
+{"type": "map", "data": {"@set_n": 12040}}
+{"type": "map", "data": {"@copy_n": 0}}
+{"type": "map", "data": {"@on": 0}}
+{"type": "map", "data": {"@set_n": 0}}

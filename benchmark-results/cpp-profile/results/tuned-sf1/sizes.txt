@@ -1,0 +1,2 @@
+99713465	/data/sf1/reference
+60300275	/data/sf1/tuned
